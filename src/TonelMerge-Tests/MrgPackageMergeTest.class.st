@@ -499,6 +499,120 @@ MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
 ]
 
 { #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveInTwoWays [
+	"Two methods have the body in the new places: nobody knows which one is the old one."
+
+	| old changed |
+	old := '^ self width * self height + self border * self borderWidth'.
+	changed := '^ self width * self height + self border * self thickness'.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: {
+						  ('extent' -> old).
+						  ('surface' -> old) })) }
+		in: #( 'A/Foo.class.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveIsReported [
+
+	| old merge |
+	old := '^ self width * self height + self border * self borderWidth'.
+	merge := self
+		         merge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		         with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> (old , ' + 1')) })) }
+		         and: {
+				         ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				         ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> old) })) }.
+	self assert: (merge merged collect: [ :item | item label -> item reason ]) asArray equals: {
+			('Foo>>#area' -> 'its change is in Foo>>#surface, the new name of the method').
+			('Foo>>#surface' -> 'one side changed Foo>>#area in A/Foo.class.st, the other gave it this name and moved it here') }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveItAndChange [
+	"In both directions."
+
+	| old changed inClass inExtension |
+	old := '^ self width * self height + self border * self borderWidth'.
+	changed := '^ self width * self height + self border * self thickness'.
+	inClass := [ :methods | 'A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: methods) ].
+	inExtension := [ :methods | 'B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: methods) ].
+	self
+		assertMerge: { (inClass value: { ('area' -> old) }) }
+		with: { (inClass value: { ('area' -> changed) }) }
+		and: {
+				(inClass value: {  }).
+				(inExtension value: { ('surface' -> old) }) }
+		gives: {
+				(inClass value: {  }).
+				(inExtension value: { ('surface' -> changed) }) }.
+	self
+		assertMerge: {
+				(inClass value: {  }).
+				(inExtension value: { ('area' -> old) }) }
+		with: {
+				(inClass value: {  }).
+				(inExtension value: { ('area' -> changed) }) }
+		and: { (inClass value: { ('surface' -> old) }) }
+		gives: { (inClass value: { ('surface' -> changed) }) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveItAndChangeTheSameArgument [
+	"Two names for the argument: the new declaration does not go with the changed body."
+
+	| base ours theirs |
+	base := self class: 'Foo' in: 'A' methods: { ('areaWith: border' -> '^ self width * self height + border * self borderWidth') }.
+	ours := self class: 'Foo' in: 'A' methods: { ('areaWith: line' -> '^ self width * self height + line * self borderWidth') }.
+	theirs := self
+		          extensionOf: 'Foo'
+		          in: 'B'
+		          methods: { ('surfaceWith: border' -> '^ self width * self height + border * self borderWidth') }.
+	self
+		assertConflict: { ('A/Foo.class.st' -> base) }
+		with: { ('A/Foo.class.st' -> ours) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> theirs) }
+		in: #( 'A/Foo.class.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveWhatTheOtherMoved [
+
+	| old empty |
+	old := '^ self width * self height + self border * self borderWidth'.
+	empty := 'A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  }).
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: {
+				empty.
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> old) })) }
+		and: {
+				empty.
+				('C/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'C' methods: { ('surface' -> old) })) }
+		in: #( 'B/Foo.extension.st' 'C/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndMoveWhatTheOtherRemoved [
+
+	| old |
+	old := '^ self width * self height + self border * self borderWidth'.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> old) })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
 MrgPackageMergeTest >> testRenameMethodThatHasOnlyALiteral [
 	"Such a method uses no name, so nothing but its text says that the two are the same."
 

@@ -121,11 +121,14 @@ MrgMethodMovesTest >> faultsOf: aPackageMerge isClear: aBoolean [
 
 { #category : 'testing' }
 MrgMethodMovesTest >> is: anEdit clearFrom: baseEdit [
-	"Answer whether each method of the side is known to be the old one, or another one. With a new name, and also a changed line or another file, nothing proves that it is the old one: the side added a method, and its lines say nothing about the lines of the base."
+	"Answer whether each method of the side is known to be the old one, or another one. With a new name, and also a changed line, nothing proves that it is the old one: the side added a method, and its lines say nothing about the lines of the base. In another file, the same body is a proof only when the side has the old name no more and the base did not have the new one."
 
+	| isNewMethod |
+	isNewMethod := (anEdit noneSatisfy: [ :edit | edit isNotNil and: [ edit first = #old ] ]) and: [
+		               baseEdit noneSatisfy: [ :edit | edit isNotNil and: [ edit first = #new ] ] ].
 	anEdit with: baseEdit do: [ :edit :before |
 			(edit isNil or: [ edit first = #old or: [ #( other another ) includes: edit third ] ]) ifFalse: [
-				(edit third = #nothing and: [ before isNotNil and: [ before first = #old ] ]) ifFalse: [ ^ false ] ] ].
+				(edit third = #nothing and: [ isNewMethod or: [ before isNotNil and: [ before first = #old ] ] ]) ifFalse: [ ^ false ] ] ].
 	^ true
 ]
 

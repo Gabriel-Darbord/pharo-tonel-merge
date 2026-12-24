@@ -7,7 +7,8 @@
 - The driver uses one image for the files of a merge, and of the merges that come
   soon after. It ends by itself after a minute.
 - `tonel-merge resolve` merges all the Tonel files of a merge together, and
-  follows a class or a method that went to another file.
+  follows a class or a method that went to another file, also when the method has
+  another name there.
 - `tonel-merge install` prepares a Pharo image, and says how to configure Git.
 - `MrgTonelMerge` and `MrgPackageMerge` do the same merges from Pharo.
 - A pane of the inspector shows the conflicts of a merge, and lets you choose.

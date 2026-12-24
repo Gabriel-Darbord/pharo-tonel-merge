@@ -17,7 +17,8 @@ leaves a conflict. This page says when.
   merged by their names.
 - The comment of the class is merged by lines.
 - When one side only gave a method another selector, a change of the other side
-  goes to the method with the new selector. Both must be in the same file.
+  goes to the method with the new selector. The driver knows only the methods
+  of one file: see below for the others.
 
 `resolve` and `MrgPackageMerge` see more than one file. For them, also:
 
@@ -26,7 +27,10 @@ leaves a conflict. This page says when.
   the lines of their methods are the same, and when no other class looks like
   them;
 - a method that one side moved to another file, as an extension or back, is
-  merged in its new file.
+  merged in its new file;
+- a method that one side moved to another file and also gave another selector is
+  merged in its new file, with its new selector. The proof is the body: it is the
+  same, it is not very short, and no other method of the class has it.
 
 The order of the methods is the one of the side that changed it. What both sides
 added at the same place comes in the order of Git: ours, then theirs.
@@ -73,6 +77,8 @@ Only `resolve` and `MrgPackageMerge` see these:
 - both sides put a method, or a class, in two different places. This counts too
   when one side gave its name to a method that had another one;
 - one side moved a method, and the other removed it;
+- one side moved a method and gave it another selector, and the other removed it,
+  moved it to a third file, or gave it a third selector;
 - one side removed a class, and the other added a subclass or an extension of
   it;
 - one side removed a package, and the other changed it;
@@ -116,8 +122,8 @@ with Git, these merges have no conflict, and may be wrong:
 
 - one side removes a method, and the other adds a call to it;
 - one side changes what a method does, and the other relies on how it was;
-- one side gives a method another selector and also changes it, or puts it in
-  another file, and the other removes it. The new method is kept.
+- one side gives a method another selector and also changes its body, and the
+  other removes it. The new method is kept.
 
 Run your tests after a merge.
 

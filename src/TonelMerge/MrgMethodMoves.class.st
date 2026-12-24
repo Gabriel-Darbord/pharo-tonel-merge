@@ -105,7 +105,8 @@ MrgMethodMoves >> followIn: fileMerges [
 
 	self findPlacesIn: fileMerges.
 	places keysAndValuesDo: [ :key :triple |
-		((triple versions copyWithout: nil) as: IdentitySet) size > 1 ifTrue: [ self follow: key allButFirst places: triple ] ]
+		((triple versions copyWithout: nil) as: IdentitySet) size > 1 ifTrue: [ self follow: key allButFirst places: triple ] ].
+	MrgRenamedMoves followIn: places
 ]
 
 { #category : 'testing' }

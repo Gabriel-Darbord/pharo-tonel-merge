@@ -154,7 +154,12 @@ MrgTonelMerge >> followRenamesIn: merges tables: tables [
 					finder := finder ifNil: [ MrgRenameFinder fromMethods: tables base values to: (tables side: side) values ].
 					(finder newMethodFor: merge versions base) ifNotNil: [ :method |
 							merge isConflict
-								ifTrue: [ self rename: merge to: method in: merges ]
+								ifTrue: [
+										self
+											rename: merge
+											to: method
+											by: side
+											in: merges ]
 								ifFalse: [
 										self
 											renameRemoved: merge
@@ -320,16 +325,13 @@ MrgTonelMerge >> printOn: aStream [
 ]
 
 { #category : 'private' }
-MrgTonelMerge >> rename: aMerge to: aMethod in: merges [
+MrgTonelMerge >> rename: aMerge to: aMethod by: aSide in: merges [
 	"Nothing is done when the other side has a method with the new selector, or changed the declaration too. The two sides can still have put the method in two protocols: then the conflict goes to the new selector."
 
-	| changed versions renamed |
-	changed := aMerge versions ours ifNil: [ aMerge versions theirs ].
-	changed declaration = aMerge versions base declaration ifFalse: [ ^ self ].
+	| renamed |
+	aMerge hasOtherDeclaration ifTrue: [ ^ self ].
 	(merges at: aMethod key) versions hasBothSides ifTrue: [ ^ self ].
-	versions := aMerge versions collect: [ :method | method withDeclarationOf: aMethod ].
-	versions := MrgTriple base: versions base ours: (versions ours ifNil: [ aMethod ]) theirs: (versions theirs ifNil: [ aMethod ]).
-	renamed := MrgMethodMerge versions: versions.
+	renamed := aMerge renamedTo: aMethod by: aSide.
 	renamed isConflict ifFalse: [ renamed becomeMerged: 'one side changed ' , aMerge label , ', the other gave it this name' ].
 	merges at: aMethod key put: renamed.
 	aMerge becomeRenamedTo: aMethod
@@ -339,12 +341,9 @@ MrgTonelMerge >> rename: aMerge to: aMethod in: merges [
 MrgTonelMerge >> renameRemoved: aMerge to: aMethod by: aSide in: merges [
 	"The other side has neither the old selector nor the new one: it removed the method, or gave it a third name."
 
-	| base renamed |
+	| renamed |
 	(merges at: aMethod key) versions hasBothSides ifTrue: [ ^ self ].
-	base := aMerge versions base withDeclarationOf: aMethod.
-	renamed := MrgMethodMerge versions: (aSide = #ours
-			            ifTrue: [ MrgTriple base: base ours: aMethod theirs: nil ]
-			            ifFalse: [ MrgTriple base: base ours: nil theirs: aMethod ]).
+	renamed := aMerge renamedTo: aMethod by: aSide.
 	renamed becomeConflict: ((aSide = #ours
 			  ifTrue: [ 'renamed by us from <1s>, removed or renamed by them' ]
 			  ifFalse: [ 'renamed by them from <1s>, removed or renamed by us' ]) expandMacrosWith: aMerge label).
