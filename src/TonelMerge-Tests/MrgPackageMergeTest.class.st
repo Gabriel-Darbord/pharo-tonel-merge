@@ -527,7 +527,7 @@ MrgPackageMergeTest >> testRenameMethodAndMoveIsReported [
 		         and: {
 				         ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
 				         ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> old) })) }.
-	self assert: (merge merged collect: [ :item | item label -> item reason ]) asArray equals: {
+	self assert: (merge merged collect: [ :item | item label -> item reason ] as: Array) equals: {
 			('Foo>>#area' -> 'its change is in Foo>>#surface, the new name of the method').
 			('Foo>>#surface' -> 'one side changed Foo>>#area in A/Foo.class.st, the other gave it this name and moved it here') }
 ]

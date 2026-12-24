@@ -34,7 +34,7 @@ MrgWarningFinderTest >> assertWarnings: texts [
 	merge := self mergeOurs: theirs theirs: ours.
 	self
 		assert: (merge warnings collect: [ :each | each text ])
-		equals: (texts collect: [ :text | text copyReplaceAll: ', and they ' with: ', and we ' ]) asArray
+		equals: (texts collect: [ :text | text copyReplaceAll: ', and they ' with: ', and we ' ] as: Array)
 ]
 
 { #category : 'asserting' }
