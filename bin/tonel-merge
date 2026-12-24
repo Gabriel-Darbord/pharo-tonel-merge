@@ -161,8 +161,14 @@ ask_server() { # a function that prints the options
 	# delete a file that the image has open: the other ones are enough.
 	rm -rf "$box" 2> /dev/null
 	# One that does not even start would make each file slower.
-	[ -z "$started" ] || : > "$server/broken"
+	[ -z "$started" ] || create "$server/broken"
 	return 1
+}
+
+# Make an empty file, when this can be done. With `:` instead of `printf`, the shell
+# would end when it cannot.
+create() {
+	printf '' 2> /dev/null > "$1"
 }
 
 # Set `box` and `pid` to the ones of the image that is there.
@@ -266,14 +272,13 @@ driver() {
 	ours_label=$label
 	set_label "${8:-}" theirs
 	theirs_label=$label
-	if ask_server driver_options && take_answer "$request"; then
-		[ ! -s "$request/messages" ] || cat "$request/messages" >&2
-		: 2> /dev/null > "$request/taken"
+	if ask_server driver_options && take_answer "$request" "$request/messages"; then
+		create "$request/taken"
 	elif make_work_directory; then
 		driver_options > "$work/options"
 		run_image driver
 		status=$?
-		take_answer "$work" || status=202
+		take_answer "$work" /dev/null || status=202
 	else
 		say 'cannot make a temporary directory'
 		status=202
@@ -286,17 +291,25 @@ driver() {
 	exit "$status"
 }
 
-# Write the result over our version, if there is one. Somebody can delete the answer
-# at any time: the result is open before our version is touched.
-take_answer() { # the directory of the answer
-	[ "$status" -le 127 ] || return 0
+# Write the result over our version, if there is one, and print the messages. Somebody
+# can delete the answer at any time: both files are open before our version is touched.
+take_answer() { # the directory of the answer, the file of the messages
 	result=$1/result
-	if [ "$status" -gt 0 ]; then
+	if [ "$status" -gt 127 ]; then
+		result=/dev/null
+	elif [ "$status" -gt 0 ]; then
 		style=$(git config merge.conflictStyle)
 		[ ! -f "$result.$style" ] || result=$result.$style
 	fi
+	silent=yes
+	[ ! -s "$2" ] || silent=
 	unwritten=
-	{ cat > "$ours" || unwritten=yes; } 2> /dev/null < "$result" || return 1
+	{
+		{
+			[ "$status" -gt 127 ] || cat > "$ours" || unwritten=yes
+			[ -n "$silent" ] || cat <&3 >&4
+		} 2> /dev/null < "$result" 3< "$2" || return 1
+	} 4>&2
 	[ -n "$unwritten" ] || return 0
 	say "cannot write $ours"
 	# For Git, this is an error and not a conflict.

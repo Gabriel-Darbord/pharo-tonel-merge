@@ -169,35 +169,51 @@ wait "$merge"
 as_expected $?
 is 'the image without a directory ends' yes "$(waits_for 40 is_gone "$old" && echo yes)"
 
-# The script asks Git for the style of a conflict when the answer is there, and
-# before it reads the result.
-again 'the answer is removed before it is read'
-mkdir -p "$place/bin"
-cat > "$place/bin/git" <<-END
+# The driver runs two programs when the answer is there. It asks Git for the style of
+# a conflict before it reads the result, and copies the result with `cat`. We put
+# our own programs in their place.
+again 'the answer is removed'
+mkdir -p "$place/before" "$place/after"
+cat > "$place/before/git" <<-END
 	#!/bin/sh
 	rm -rf '$server' 2> /dev/null
 	exec '$(command -v git)' "\$@"
 END
-chmod +x "$place/bin/git"
-foo_base() { class Foo A a '^ 1' z '^ 1'; }
-foo_ours() { class Foo A a '^ 2' b '^ 2' z '^ 1'; }
-foo_theirs() { class Foo A a '^ 3' c '^ 3' z '^ 1'; }
-drive() { # directory
+cat > "$place/after/cat" <<-END
+	#!/bin/sh
+	'$(command -v cat)' "\$@"
+	status=\$?
+	rm -rf '$server' 2> /dev/null
+	exit \$status
+END
+chmod +x "$place/before/git" "$place/after/cat"
+drive() { # directory, body of our method, directory of the programs
 	mkdir -p "$1"
-	foo_base > "$1/base"
-	foo_ours > "$1/ours"
-	foo_theirs > "$1/theirs"
-	"$tool" driver "$1/base" "$1/ours" "$1/theirs" 7 Foo.class.st base ours theirs 2> "$1/messages"
-	echo "status $?" >> "$1/messages"
+	class Foo A a '^ 1' z '^ 1' > "$1/base"
+	class Foo A a "$2" b '^ 2' z '^ 1' > "$1/ours"
+	class Foo A a '^ 3' c '^ 3' z '^ 1' > "$1/theirs"
+	(
+		# On Windows, a name with a `:` cannot be in the path.
+		[ $# -lt 3 ] || PATH=$(cd "$3" && pwd):$PATH
+		"$tool" driver "$1/base" "$1/ours" "$1/theirs" 7 Foo.class.st base ours theirs 2> "$1/messages"
+		echo "status $?" >> "$1/messages"
+	)
 }
-(TONEL_MERGE_STAY=0 && export TONEL_MERGE_STAY && drive "$place/drive-0")
-drive "$place/drive-1"
-is 'an image stays' yes "$(is_running "$(server_process)" && echo yes)"
-(PATH=$place/bin:$PATH && drive "$place/drive-2")
-is 'the answer was removed' '' "$(ls -d "$server"/*/ready 2> /dev/null)"
-for number in 1 2; do
-	is "file $number" "$(cat "$place/drive-0/ours")" "$(cat "$place/drive-$number/ours")"
-	is "messages $number" "$(cat "$place/drive-0/messages")" "$(cat "$place/drive-$number/messages")"
+for body in '^ 1' '^ 2'; do
+	for when in before after; do
+		restart
+		(TONEL_MERGE_STAY=0 && export TONEL_MERGE_STAY && drive "$place/drive-0" "$body")
+		drive "$place/drive-1" "$body"
+		is "an image stays, $body" yes "$(is_running "$(server_process)" && echo yes)"
+		drive "$place/drive-2" "$body" "$place/$when"
+		# Git is not asked when there is no conflict.
+		[ "$when$body" = 'before^ 1' ] ||
+			is "removed $when, $body" '' "$(ls -d "$server"/*/*/result 2> /dev/null)"
+		for number in 1 2; do
+			is "file $number, $when, $body" "$(cat "$place/drive-0/ours")" "$(cat "$place/drive-$number/ours")"
+			is "messages $number, $when, $body" "$(cat "$place/drive-0/messages")" "$(cat "$place/drive-$number/messages")"
+		done
+	done
 done
 # The next part needs its own image.
 restart
