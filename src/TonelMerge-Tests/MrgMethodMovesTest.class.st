@@ -3,13 +3,18 @@ I merge every pair of edits of one method that can be in two files: in the file 
 
 - the selector, old or new;
 - the protocol;
-- what changed in the body: nothing, the first line, the last line, or everything.
+- what changed in the body: nothing, the first line, the last line, or everything. A body can also only call the new selector.
+
+I do this with a body that sends messages, and with one that has only literals.
 
 I do not know the right result. I know facts of each version: which method is in which file, and which lines and protocols are there. A fact that a side removed must not be in a result without conflict, and a fact that a side added must be there. No method can be in both files.
 "
 Class {
 	#name : 'MrgMethodMovesTest',
 	#superclass : 'TestCase',
+	#instVars : [
+		'template'
+	],
 	#category : 'TonelMerge-Tests-Tests',
 	#package : 'TonelMerge-Tests',
 	#tag : 'Tests'
@@ -22,9 +27,10 @@ MrgMethodMovesTest >> bodyFor: anEdit side: aNumber [
 	| change number |
 	change := anEdit third.
 	number := aNumber asString.
+	change = #call ifTrue: [ ^ '^ self new' ].
 	change = #other ifTrue: [ ^ '^ #' , anEdit first ].
 	change = #another ifTrue: [ ^ '^ #' , anEdit first , number ].
-	^ 'self <1s>.<l><t>self doAnotherThing.<l><t>self doTheThirdThing.<l><t>^ self <2s>'
+	^ template
 		  expandMacrosWith: (change = #first
 				   ifTrue: [ 'begin' , number ]
 				   ifFalse: [ 'begin' ])
@@ -67,7 +73,7 @@ MrgMethodMovesTest >> edits [
 									selector.
 									protocol.
 									change } ] ] ].
-	inExtension := OrderedCollection with: nil.
+	inExtension := OrderedCollection with: nil with: #( old '*B' call ).
 	#( old new ) do: [ :selector |
 			#( nothing first other another ) do: [ :change |
 					inExtension add: {
@@ -133,6 +139,27 @@ MrgMethodMovesTest >> methodFor: anEdit side: aNumber [
 		  with: (self bodyFor: anEdit side: aNumber)
 ]
 
+{ #category : 'running' }
+MrgMethodMovesTest >> setUp [
+
+	super setUp.
+	template := 'self <1s>.<l><t>self doAnotherThing.<l><t>self doTheThirdThing.<l><t>^ self <2s>'
+]
+
+{ #category : 'tests' }
+MrgMethodMovesTest >> testLiteralsInTheClass [
+
+	self useLiterals.
+	self checkEveryPairFrom: #( #( old a nothing ) nil )
+]
+
+{ #category : 'tests' }
+MrgMethodMovesTest >> testLiteralsInTheExtension [
+
+	self useLiterals.
+	self checkEveryPairFrom: #( nil #( old '*B' nothing ) )
+]
+
 { #category : 'tests' }
 MrgMethodMovesTest >> testMethodInTheClass [
 
@@ -149,6 +176,12 @@ MrgMethodMovesTest >> testMethodInTheClassAndAnotherInTheExtension [
 MrgMethodMovesTest >> testMethodInTheExtension [
 
 	self checkEveryPairFrom: #( nil #( old '*B' nothing ) )
+]
+
+{ #category : 'helpers' }
+MrgMethodMovesTest >> useLiterals [
+
+	template := '^ #( <1s><l><t>#doAnotherThing<l><t>#doTheThirdThing<l><t><2s> )'
 ]
 
 { #category : 'helpers' }

@@ -328,6 +328,20 @@ is 'status' 1 $?
 has 'message' 'Foo>>#old, moved here, and also given another name' "$(cat output)"
 is 'unmerged' 'B/Foo.extension.st' "$(git diff --name-only --diff-filter=U)"
 
+begin 'resolve a method that has only a string, a new name, and is also elsewhere'
+string_base() { class Foo A old "^ 'Choose the file to open, then press the button.'" | put A/Foo.class.st; }
+string_ours() {
+	class Foo A new "^ 'Choose the file to open, then press the button.'" | put A/Foo.class.st
+	extension Foo B old "^ 'Choose the file to open, then press the button.'" | put B/Foo.extension.st
+}
+string_theirs() { class Foo A old "^ 'Choose a folder to open, then press the button.'" | put A/Foo.class.st; }
+branches string_base string_ours string_theirs
+git merge --no-commit theirs > output 2>&1
+is 'status of Git' 0 $?
+"$tool" resolve > output 2>&1
+is 'status' 1 $?
+is 'unmerged' 'B/Foo.extension.st' "$(git diff --name-only --diff-filter=U)"
+
 begin 'resolve in a rebase'
 branches moved_base moved_theirs moved_ours
 git rebase theirs > output 2>&1

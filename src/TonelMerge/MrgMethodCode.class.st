@@ -146,14 +146,6 @@ MrgMethodCode >> isSafeMergeOf: ours with: theirs [
 	^ self hasUnreachableCode not or: [ sides anySatisfy: [ :side | side hasUnreachableCode ] ]
 ]
 
-{ #category : 'testing' }
-MrgMethodCode >> mayComeFrom: aMethodCode [
-	"Answer whether I can be the other method after somebody changed it. When I use nothing that it uses, I am another method. When one of us cannot be read, nobody knows."
-
-	(self isReadable and: [ aMethodCode isReadable ]) ifFalse: [ ^ true ].
-	^ self usedNames includesAny: aMethodCode usedNames
-]
-
 { #category : 'private' }
 MrgMethodCode >> namesOfVariablesThat: aBlock [
 
@@ -161,6 +153,21 @@ MrgMethodCode >> namesOfVariablesThat: aBlock [
 	names := Set new.
 	ast allChildren select: [ :node | node isVariable and: [ aBlock value: node ] ] thenDo: [ :node | names add: node name ].
 	^ names
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> onlyCalls: aSelector [
+	"Answer whether all I do is to send this message to self, with my own arguments."
+
+	| call |
+	self isReadable ifFalse: [ ^ false ].
+	ast body statements size = 1 ifFalse: [ ^ false ].
+	call := ast body statements first.
+	call isReturn ifTrue: [ call := call value ].
+	(call isMessage and: [ call selector = aSelector and: [ call receiver isVariable and: [ call receiver name = 'self' ] ] ])
+		ifFalse: [ ^ false ].
+	^ (call arguments allSatisfy: [ :argument | argument isVariable ]) and: [
+		  (call arguments collect: [ :argument | argument name ] as: Array) = self argumentNames ]
 ]
 
 { #category : 'accessing' }
@@ -188,18 +195,6 @@ MrgMethodCode >> unreachableStatements [
 				detect: [ :statement | statement isReturn ]
 				ifFound: [ :return | statements addAll: (node statements allButFirst: (node statements identityIndexOf: return)) ] ].
 	^ statements
-]
-
-{ #category : 'accessing' }
-MrgMethodCode >> usedNames [
-	"The selectors I send, and the variables I use, but not my arguments: they are the same in a method that only calls another one."
-
-	| names |
-	names := self namesOfVariablesThat: [ :node | true ].
-	names removeAllFoundIn: self argumentNames.
-	names removeAllFoundIn: #( self super thisContext nil true false ).
-	ast allChildren select: [ :node | node isMessage ] thenDo: [ :node | names add: node selector ].
-	^ names
 ]
 
 { #category : 'testing' }

@@ -19,12 +19,22 @@ Class {
 	#name : 'MrgMethodMerge',
 	#superclass : 'MrgPieceMerge',
 	#instVars : [
-		'metadata'
+		'metadata',
+		'newSelector'
 	],
 	#category : 'TonelMerge-Merging',
 	#package : 'TonelMerge',
 	#tag : 'Merging'
 }
+
+{ #category : 'merging' }
+MrgMethodMerge >> becomeRenamedTo: aMethod [
+
+	newSelector := aMethod selector.
+	self
+		mergedInto: nil;
+		becomeMerged: 'its change is in ' , aMethod label , ', the new name of the method'
+]
 
 { #category : 'checking' }
 MrgMethodMerge >> checkRemovedNames: names by: aSide [
@@ -126,6 +136,13 @@ MrgMethodMerge >> methodWithMergedMetadata [
 	mappings isComplete ifFalse: [ ^ nil ].
 	merge := MrgMappingMerge versions: mappings.
 	^ merge isConflict ifFalse: [ versions ours withMetadata: (merge resultFor: #ours) ]
+]
+
+{ #category : 'accessing' }
+MrgMethodMerge >> newSelector [
+	"The name that one side gave the method, when the change of the other side went there. Otherwise nil."
+
+	^ newSelector
 ]
 
 { #category : 'accessing' }

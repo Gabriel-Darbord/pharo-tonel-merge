@@ -332,9 +332,7 @@ MrgTonelMerge >> rename: aMerge to: aMethod in: merges [
 	renamed := MrgMethodMerge versions: versions.
 	renamed isConflict ifFalse: [ renamed becomeMerged: 'one side changed ' , aMerge label , ', the other gave it this name' ].
 	merges at: aMethod key put: renamed.
-	aMerge
-		mergedInto: nil;
-		becomeMerged: 'its change is in ' , aMethod label , ', the new name of the method'
+	aMerge becomeRenamedTo: aMethod
 ]
 
 { #category : 'private' }

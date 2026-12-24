@@ -31,6 +31,21 @@ MrgPackageMergeTest >> assertMerge: base with: ours and: theirs gives: expected 
 ]
 
 { #category : 'helpers' }
+MrgPackageMergeTest >> assertRenameOf: old changedTo: changed keeping: kept is: aBoolean [
+	"They give the method another name, and have the old name in another file, with the body that is kept. We changed the body. The boolean says if this is a conflict."
+
+	| base ours theirs |
+	base := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('helpText' -> old) })) }.
+	ours := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('helpText' -> changed) })) }.
+	theirs := {
+		          ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('description' -> old) })).
+		          ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('helpText' -> kept) })) }.
+	{
+		(self merge: base with: ours and: theirs).
+		(self merge: base with: theirs and: ours) } do: [ :merge | self assert: kept -> merge hasConflicts equals: kept -> aBoolean ]
+]
+
+{ #category : 'helpers' }
 MrgPackageMergeTest >> class: aName in: aPackage methods: associations [
 
 	^ self
@@ -456,6 +471,37 @@ MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
 		gives: {
 				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> changed) })).
 				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> '^ self surface') })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodThatHasOnlyALiteral [
+	"Such a method uses no name, so nothing but its text says that the two are the same."
+
+	| old changed |
+	old := '^ ''Choose the file to open, then press the button.'''.
+	changed := '^ ''Choose a folder to open, then press the button.'''.
+	{
+		old.
+		'^ ''Choose a file, then press the button.'''.
+		(old , ' translated').
+		'^ 42'.
+		'^ self description , self border'.
+		'^ self class description' } do: [ :kept |
+			self
+				assertRenameOf: old
+				changedTo: changed
+				keeping: kept
+				is: true ].
+	self
+		assertRenameOf: old
+		changedTo: changed
+		keeping: '^ self description'
+		is: false.
+	self
+		assertRenameOf: old
+		changedTo: changed
+		keeping: 'self description'
+		is: false
 ]
 
 { #category : 'tests - methods' }

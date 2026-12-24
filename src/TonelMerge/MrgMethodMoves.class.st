@@ -4,7 +4,7 @@ I look at the methods that are not in the same file in the three versions: a met
 - One side moved the method and the other changed it: the change goes with the method.
 - One side moved it and the other removed it: a conflict in the new file.
 - Both sides put it in two files: a conflict in each, so that it is not there twice. One of them can be a method with a new name.
-- One side moved it and also gave it another name in the old file, and the other changed it: a conflict in the new file. There is none when the method in the new file uses nothing that the old one used: then it is another method.
+- One side moved it and also gave it another name in the old file, and the other changed it: a conflict in the new file. There is none when all the method in the new file does is to call the new name: then it is another method.
 
 I change the merges of the files, and I answer nothing.
 
@@ -36,7 +36,7 @@ MrgMethodMoves class >> followIn: fileMerges [
 
 { #category : 'private' }
 MrgMethodMoves >> carry: aKey places: files [
-	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, nobody knows which of the two gets them, unless the method in the new place is another one."
+	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, nobody knows which of the two gets them, unless the method in the new place only calls the one with the new name."
 
 	| target merge old |
 	old := files base tonel methodAt: aKey.
@@ -44,8 +44,8 @@ MrgMethodMoves >> carry: aKey places: files [
 		          ifTrue: [ files theirs ]
 		          ifFalse: [ files ours ].
 	merge := MrgMethodMerge versions: (self versionsOf: aKey places: files).
-	old isMerged ifTrue: [
-			(self is: (target tonel methodAt: aKey) madeFrom: old) ifFalse: [ ^ self ].
+	old newSelector ifNotNil: [ :selector |
+			(self is: (target tonel methodAt: aKey) onlyACallOf: selector) ifTrue: [ ^ self ].
 			merge becomeConflict: 'moved here, and also given another name in ' , files base path ].
 	target tonel replace: (target tonel methodAt: aKey) with: merge.
 	old outcome = #conflict ifFalse: [ ^ self ].
@@ -109,12 +109,12 @@ MrgMethodMoves >> followIn: fileMerges [
 ]
 
 { #category : 'testing' }
-MrgMethodMoves >> is: aMethodMerge madeFrom: oldMerge [
-	"Answer whether the method that one side has in the new place can be the old one."
+MrgMethodMoves >> is: aMethodMerge onlyACallOf: aSelector [
+	"Only one side has the method in this file."
 
 	| method |
 	method := aMethodMerge versions versions detect: [ :each | each isNotNil ].
-	^ (MrgMethodCode on: method source) mayComeFrom: (MrgMethodCode on: oldMerge versions base source)
+	^ (MrgMethodCode on: method source) onlyCalls: aSelector
 ]
 
 { #category : 'testing' }
