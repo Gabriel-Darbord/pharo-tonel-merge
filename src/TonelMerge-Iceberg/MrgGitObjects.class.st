@@ -112,7 +112,8 @@ MrgGitObjects >> writeTree: aDictionary [
 			builder := (LGitTreeBuilder of: self handle)
 				           createNew;
 				           yourself.
-			aDictionary keysAndValuesDo: [ :name :entry |
-				builder addEntryWithId: (self idOf: entry id) filename: name filemode: (LGitFilemodeEnum fromInteger: entry mode) ].
-			^ builder write hexString ]
+			^ [
+				  aDictionary keysAndValuesDo: [ :name :entry |
+					  builder addEntryWithId: (self idOf: entry id) filename: name filemode: (LGitFilemodeEnum fromInteger: entry mode) ].
+				  builder write hexString ] ensure: [ builder free ] ]
 ]

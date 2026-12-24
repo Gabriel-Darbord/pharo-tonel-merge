@@ -83,7 +83,7 @@ MrgCommitMergeTest >> testCommitWithAConflict [
 MrgCommitMergeTest >> testOtherFiles [
 	"What one side changed is taken as it is, whatever it is."
 
-	| name bytes |
+	| name bytes entries |
 	name := String streamContents: [ :stream | stream << 'docs/' << 233 asCharacter << 't' << 233 asCharacter << '.md' ].
 	bytes := ByteArray streamContents: [ :stream | 0 to: 255 do: [ :each | stream nextPut: each ] ].
 	self
@@ -102,10 +102,11 @@ MrgCommitMergeTest >> testOtherFiles [
 	self assert: (self file: 'README.md') equals: 'ONE<l>two<l>three<l>four<l>FIVE<l>' expandMacros.
 	self deny: (directory / 'old' / 'deep' / 'gone.txt') exists.
 	self assert: (self file: 'run.sh') equals: 'two'.
-	self assert: (directory / 'run.sh') permissions ownerExecute.
 	self assert: (self file: 'new/picture.png') asByteArray equals: bytes.
 	self assert: (self file: name) equals: 'summer'.
-	self deny: ((objects entriesOf: (objects treeOf: repository headCommit id)) includesKey: 'old')
+	entries := objects entriesOf: (objects treeOf: repository headCommit id).
+	self deny: (entries includesKey: 'old').
+	self assert: (entries at: 'run.sh') mode equals: 8r100755
 ]
 
 { #category : 'tests' }

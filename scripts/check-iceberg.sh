@@ -16,6 +16,7 @@ image=${TONEL_MERGE_IMAGE:-$(sed -n 's/^image=//p' "$settings")}
 mkdir "$place/image"
 cp "$image" "$place/image/merge.image"
 cp "${image%.image}.changes" "$place/image/merge.changes"
+chmod u+w "$place/image/merge.changes"
 cp "$(dirname "$image")"/*.sources "$place/image/" 2> /dev/null
 
 evaluate() { # Pharo code, and options for `eval`

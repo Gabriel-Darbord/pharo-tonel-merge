@@ -12,6 +12,24 @@
 # image there for the next files: TONEL_MERGE_STAY=0 is without.
 set -u
 
+# On Windows, the shell of Git has its own names for files, such as /c/Users. The
+# image knows only C:/Users, and the shell understands both.
+windows=
+here=$PWD
+if [ "${OS-}" = Windows_NT ]; then
+	windows=yes
+	# shellcheck disable=SC3044
+	here=$(pwd -W)
+fi
+
+full_path() { # a directory
+	if [ -n "$windows" ]; then
+		(cd "$1" && pwd -W)
+	else
+		(cd "$1" && pwd -P)
+	fi
+}
+
 script=$0
 while [ -L "$script" ]; do
 	link=$(readlink "$script")
@@ -21,8 +39,8 @@ while [ -L "$script" ]; do
 	esac
 done
 # Git gives a full path. To make a subshell for it would take time for each file.
-case $script in
-	*/./* | */../* | [!/]*) home=$(cd "$(dirname "$script")/.." && pwd -P) ;;
+case $windows$script in
+	*/./* | */../* | [!/]*) home=$(full_path "$(dirname "$script")/..") ;;
 	*) home=${script%/*/*} ;;
 esac
 settings=$home/local/settings
@@ -41,7 +59,7 @@ die() {
 
 make_work_directory() {
 	work=$(mktemp -d "${TMPDIR:-/tmp}/tonel-merge.XXXXXX") || return 1
-	work=$(cd "$work" && pwd -P)
+	work=$(full_path "$work")
 	trap 'rm -rf "$work"' EXIT
 	trap 'exit 129' HUP
 	trap 'exit 130' INT
@@ -61,6 +79,11 @@ find_image() {
 	fi
 	vm=${TONEL_MERGE_VM:-$vm}
 	image=${TONEL_MERGE_IMAGE:-$image}
+	# An image starts in its own directory. There it finds its files, also when it
+	# cannot write in them, and leaves nothing in the repository of the caller.
+	case $vm in */*) set_absolute "$vm" && vm=$absolute ;; esac
+	[ -z "$image" ] || { set_absolute "$image" && image=$absolute; }
+	place=${image%[/\\]*}
 }
 
 # Print a line of the options for the image. An empty value is left out.
@@ -80,9 +103,11 @@ run_image() {
 		say "there is no image $image"
 		return 202
 	fi
-	"$vm" --headless "$image" --no-default-preferences \
-		perform MrgCommandLine run:in:seconds: "$1" "$work" "$limit" \
-		< /dev/null > "$work/messages" 2> "$work/errors" &
+	(
+		cd "$place" &&
+			exec "$vm" --headless "$image" --no-default-preferences \
+				perform MrgCommandLine run:in:seconds: "$1" "$work" "$limit"
+	) < /dev/null > "$work/messages" 2> "$work/errors" &
 	running=$!
 	# The image has its own time limit. This one is for an image that does not start.
 	(
@@ -132,8 +157,9 @@ ask_server() { # a function that prints the options
 		start_server && send_request "$1" || return 1
 	fi
 	wait_for_answer && return
-	# The image sees that its directory is no longer there, and ends.
-	rm -rf "$box"
+	# The image sees that its directory is no longer there, and ends. Windows does not
+	# delete a file that the image has open: the other ones are enough.
+	rm -rf "$box" 2> /dev/null
 	# One that does not even start would make each file slower.
 	[ -z "$started" ] || : > "$server/broken"
 	return 1
@@ -158,7 +184,7 @@ start_server() {
 	# Nothing of the caller stays open: who reads the output of Git would wait
 	# for this image.
 	(
-		cd "$server" || exit
+		cd "$place" || exit
 		"$vm" --headless "$image" --no-default-preferences \
 			perform MrgCommandServer stayIn:idle: "$box" "$stay" &
 		printf '%s\n' "$!" > "$box/pid"
@@ -169,7 +195,7 @@ start_server() {
 remove_dead_servers() {
 	for box in "$server"/*/; do
 		{ read -r pid < "$box/pid"; } 2> /dev/null || continue
-		kill -0 "$pid" 2> /dev/null || rm -rf "$box"
+		kill -0 "$pid" 2> /dev/null || rm -rf "$box" 2> /dev/null
 	done
 }
 
@@ -290,8 +316,8 @@ set_label() {
 
 set_absolute() {
 	case $1 in
-		/*) absolute=$1 ;;
-		*) absolute=$PWD/$1 ;;
+		/* | [A-Za-z]:[/\\]*) absolute=$1 ;;
+		*) absolute=$here/$1 ;;
 	esac
 }
 
@@ -519,21 +545,33 @@ install() {
 	done
 	vm=$(command -v "$vm") || die 'install needs --vm, with the program that runs an image'
 	[ -f "$image" ] || die 'install needs --image, with a Pharo image'
+	if [ -n "$windows" ]; then
+		vm=$(cygpath -m "$vm")
+		image=$(cygpath -m "$image")
+	fi
 	mkdir -p "$home/local"
 	set_absolute "$vm"
 	vm=$absolute
 	new=$home/local/tonel-merge
 	rm -f "$settings"
 	# The images that stay see this, and end.
-	rm -rf "$home/local/server"*
+	rm -rf "$home/local/server"* 2> /dev/null
+	rm -f "$new.changes"
 	cp "$image" "$new.image"
 	cp "${image%.image}.changes" "$new.changes"
+	chmod u+w "$new.changes"
 	cp "$(dirname "$image")"/*.sources "$home/local/" 2> /dev/null
 	source=$(printf '%s' "$home/src" | sed "s/'/''/g")
+	# Pharo 13 says each time that it cannot write in its changes: see below.
+	quiet='(PharoFilesOpener canUnderstand: #unsetInformAboutReadOnlyChanges)
+		ifTrue: [ PharoFilesOpener default perform: #unsetInformAboutReadOnlyChanges ]'
 	"$vm" --headless "$new.image" --no-default-preferences eval --save \
-		"Metacello new baseline: 'TonelMerge'; repository: 'tonel://$source'; load: 'Git'" \
+		"Metacello new baseline: 'TonelMerge'; repository: 'tonel://$source'; load: 'Git'. $quiet" \
 		< /dev/null > "$home/local/install.log" 2>&1 ||
 		die "the project did not load: see $home/local/install.log"
+	# Images can run at the same time. On Windows, a second one does not start when
+	# the first one can write in this file.
+	chmod a-w "$new.changes"
 	printf 'vm=%s\nimage=%s\n' "$vm" "$new.image" > "$settings"
 	check
 	cat <<-END

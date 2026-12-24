@@ -243,9 +243,16 @@ MrgGitReference >> readOrNil: aFileReference [
 
 { #category : 'private - files' }
 MrgGitReference >> runScript: aString [
+	"The shell of Windows understands this command, too. No setting of the person who runs this counts."
 
-	self write: aString withUnixLineEndings to: directory / 'run.sh'.
-	LibC runCommand: ('cd ''{1}'' && sh run.sh > run.log 2>&1' format: { directory fullName })
+	| script |
+	script := directory / 'run.sh'.
+	self
+		write: 'cd "${0%run.sh}" && exec > run.log 2>&1
+GIT_CONFIG_GLOBAL=/dev/null; GIT_CONFIG_SYSTEM=/dev/null; export GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM
+' withUnixLineEndings , aString withUnixLineEndings
+		to: script.
+	LibC runCommand: ('sh "{1}"' format: { script fullName })
 ]
 
 { #category : 'initialization' }

@@ -120,13 +120,11 @@ MrgRepositoryTestCase >> setUp [
 	(LGitRepository on: directory)
 		init;
 		free.
+	self writeAuthor.
 	repository := IceLibgitRepository new
 		              location: directory;
 		              yourself.
-	objects := MrgGitObjects on: repository.
-	repository repositoryHandle config
-		username: 'Somebody';
-		email: 'somebody@example.org'
+	objects := MrgGitObjects on: repository
 ]
 
 { #category : 'running' }
@@ -139,4 +137,15 @@ MrgRepositoryTestCase >> tearDown [
 	self packageOrganizer packageNamed: 'MrgPlay' ifPresent: [ :package | package removeFromSystem ].
 	directory ifNotNil: [ directory ensureDeleteAll ].
 	super tearDown
+]
+
+{ #category : 'running' }
+MrgRepositoryTestCase >> writeAuthor [
+	"I write the file myself: Pharo 13 frees a configuration of libgit with the function for another kind of object, and that breaks the memory of the process. Git for Windows changes line ends, if nobody says no."
+
+	directory / '.git' / 'config' writeStreamDo: [ :stream |
+			stream
+				setToEnd;
+				nextPutAll: (String lf join: #( '[user]' '	name = Somebody' '	email = somebody@example.org' '[core]' '	autocrlf = false'
+						    '' )) ]
 ]

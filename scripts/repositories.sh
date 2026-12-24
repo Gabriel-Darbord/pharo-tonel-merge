@@ -2,10 +2,22 @@
 # scripts that check the tool with Git read this file.
 # shellcheck shell=sh
 
-home=$(cd "$(dirname "$0")/.." && pwd -P)
+windows=
+[ "${OS-}" != Windows_NT ] || windows=yes
+
+full_path() { # a directory, with a name that an image on Windows knows too
+	if [ -n "$windows" ]; then
+		# shellcheck disable=SC3044
+		(cd "$1" && pwd -W)
+	else
+		(cd "$1" && pwd -P)
+	fi
+}
+
+home=$(full_path "$(dirname "$0")/..")
 tool=$home/bin/tonel-merge
 place=$(mktemp -d "${TMPDIR:-/tmp}/tonel-merge-check.XXXXXX")
-place=$(cd "$place" && pwd -P)
+place=$(full_path "$place")
 trap 'rm -rf "$place"' EXIT
 failures=0
 checks=0
@@ -27,6 +39,8 @@ begin() {
 	git init -q "$repository"
 	cd "$repository" || exit 1
 	echo '*.st merge=tonel' > .gitattributes
+	# Git for Windows says something else, and the library of Iceberg reads that.
+	git config core.autocrlf false
 }
 
 is() { # what, expected, actual

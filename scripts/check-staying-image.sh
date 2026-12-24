@@ -6,6 +6,8 @@
 #   check-staying-image.sh
 #
 # It takes some minutes, because it also waits for the images to end by themselves.
+# On Windows, a script cannot make another program pause, nor press Ctrl-C for it,
+# and there are other rights for files. What needs that is left out there.
 set -u
 
 # shellcheck source=scripts/repositories.sh
@@ -31,8 +33,12 @@ now() {
 }
 
 # The process of the image that stays now. It is noted, to look for it at the end.
+# The program can be a script that starts the image, as the one of get.pharo.org.
 server_process() {
 	{ read -r box < "$server/current" && read -r process < "$box/pid"; } 2> /dev/null || return 1
+	while child=$(pgrep -P "$process" 2> /dev/null); do
+		process=$child
+	done
 	echo "$process" >> "$place/processes"
 	echo "$process"
 }
@@ -64,6 +70,10 @@ merge_until_the_middle() {
 	git merge --no-commit theirs > "$place/output" 2>&1 &
 	merge=$!
 	process=$(server_process)
+	if [ -n "$windows" ]; then
+		is 'in the middle' yes "$(waits_for 20 has_a_request && echo yes)"
+		return
+	fi
 	while waits_for 20 has_a_request && kill -STOP "$process"; do
 		has_a_request && break
 		kill -CONT "$process"
@@ -77,7 +87,7 @@ is_gone() {
 
 # Forget what an earlier check left.
 restart() {
-	rm -rf "$server"
+	rm -rf "$server" 2> /dev/null
 }
 
 # A class that takes a second or more to merge, so that there is a middle.
@@ -153,11 +163,13 @@ is 'another image' yes "$([ "$(server_process)" != "$killed" ] && echo yes)"
 again 'the directory is removed in the middle of a file'
 merge_until_the_middle
 old=$process
-rm -rf "$server"
-kill -CONT "$old"
+rm -rf "$server" 2> /dev/null
+[ -n "$windows" ] || kill -CONT "$old"
 wait "$merge"
 as_expected $?
 is 'the image without a directory ends' yes "$(waits_for 40 is_gone "$old" && echo yes)"
+
+if [ -z "$windows" ]; then
 
 again 'an image that does not answer'
 git merge --no-commit theirs > "$place/output" 2>&1
@@ -187,6 +199,8 @@ as_expected $?
 is 'the old image ends' yes "$(waits_for 20 is_gone "$slept" && echo yes)"
 unset TONEL_MERGE_STAY
 
+fi
+
 again 'another image was installed'
 restart
 git merge --no-commit theirs > "$place/output" 2>&1
@@ -201,6 +215,8 @@ git merge --no-commit theirs > "$place/output" 2>&1
 as_expected $?
 is 'another image' yes "$([ "$(server_process)" != "$old" ] && echo yes)"
 
+if [ -z "$windows" ]; then
+
 again 'no right to write'
 restart
 mkdir -p "$server"
@@ -209,6 +225,8 @@ git merge --no-commit theirs > "$place/output" 2>&1
 as_expected $?
 [ "$(id -u)" = 0 ] || is 'no image stays' '' "$(server_process)"
 chmod 755 "$server"
+
+fi
 
 # The program works for one file, and fails to stay.
 again 'an image that cannot stay'
@@ -261,24 +279,26 @@ done
 before=$(git rev-parse ours)
 result=$(file_with 50 1; cat Foo.class.st)
 git checkout -q Foo.class.st
-# A key of the terminal reaches Git and all that it started. What a script runs in
-# the background does not get this signal, so Perl starts Git.
-perl -e 'setpgrp; $SIG{INT} = "DEFAULT"; exec @ARGV' git rebase theirs > "$place/output" 2>&1 &
-rebase=$!
-is_at_commit_10() {
-	{ read -r at < .git/rebase-merge/msgnum; } 2> /dev/null && [ "$at" -ge 10 ]
-}
-waits_for 60 is_at_commit_10
-kill -INT "-$rebase"
-wait "$rebase" 2> /dev/null
-server_process > /dev/null
-is 'it was stopped' yes "$([ -d .git/rebase-merge ] && echo yes)"
-rm -f .git/index.lock
-git rebase --abort
-is 'our commit' "$before" "$(git rev-parse HEAD)"
-# Git itself leaves the three files that it made for the driver.
-is 'nothing is left' '' "$(git status --short | grep -v '^?? \.merge_file_')"
-rm -f .merge_file_*
+if [ -z "$windows" ]; then
+	# A key of the terminal reaches Git and all that it started. What a script runs in
+	# the background does not get this signal, so Perl starts Git.
+	perl -e 'setpgrp; $SIG{INT} = "DEFAULT"; exec @ARGV' git rebase theirs > "$place/output" 2>&1 &
+	rebase=$!
+	is_at_commit_10() {
+		{ read -r at < .git/rebase-merge/msgnum; } 2> /dev/null && [ "$at" -ge 10 ]
+	}
+	waits_for 60 is_at_commit_10
+	kill -INT "-$rebase"
+	wait "$rebase" 2> /dev/null
+	server_process > /dev/null
+	is 'it was stopped' yes "$([ -d .git/rebase-merge ] && echo yes)"
+	rm -f .git/index.lock
+	git rebase --abort
+	is 'our commit' "$before" "$(git rev-parse HEAD)"
+	# Git itself leaves the three files that it made for the driver.
+	is 'nothing is left' '' "$(git status --short | grep -v '^?? \.merge_file_')"
+	rm -f .merge_file_*
+fi
 git rebase theirs > "$place/output" 2>&1
 is 'status' 0 $?
 is 'file' "$result" "$(cat Foo.class.st)"
