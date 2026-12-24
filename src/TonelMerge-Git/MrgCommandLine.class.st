@@ -21,7 +21,8 @@ Class {
 		'commandName',
 		'directory',
 		'timeLimit',
-		'output'
+		'output',
+		'command'
 	],
 	#category : 'TonelMerge-Git',
 	#package : 'TonelMerge-Git'
@@ -68,10 +69,11 @@ MrgCommandLine >> run [
 	process := [
 		           status := self runCommand.
 		           done signal ] forkAt: Processor userBackgroundPriority named: 'Merge for Git'.
-	(done waitTimeoutMilliseconds: timeLimit asMilliSeconds) ifFalse: [ ^ status ].
-	process terminate.
-	self write: 'The tool took too long'.
-	^ self failed
+	(done waitTimeoutMilliseconds: timeLimit asMilliSeconds) ifTrue: [
+			process terminate.
+			status := self stop ].
+	self writeMessages.
+	^ status
 ]
 
 { #category : 'running' }
@@ -83,12 +85,9 @@ MrgCommandLine >> runAndQuit [
 { #category : 'private' }
 MrgCommandLine >> runCommand [
 
-	| command status |
 	^ [
 		  command := (MrgGitCommand named: commandName) on: directory.
-		  status := command run.
-		  command messages do: [ :message | self write: message ].
-		  status ]
+		  command run ]
 		  on: Error
 		  do: [ :error |
 				  self write: 'The tool failed: ' , error description.
@@ -101,6 +100,19 @@ MrgCommandLine >> setName: aName directory: aFileReference timeLimit: aDuration 
 	commandName := aName.
 	directory := aFileReference.
 	timeLimit := aDuration
+]
+
+{ #category : 'private' }
+MrgCommandLine >> stop [
+	"The time is over. What the command has completed still counts: see `MrgGitCommand>>#status`."
+
+	^ (command ifNotNil: [ command status ])
+		  ifNil: [
+				  self write: 'The tool took too long'.
+				  self failed ]
+		  ifNotNil: [ :status |
+				  self write: 'The search for warnings took too long, and was stopped'.
+				  status ]
 ]
 
 { #category : 'accessing' }
@@ -119,4 +131,10 @@ MrgCommandLine >> write: aString [
 				 ifFalse: [ aString asByteArray ]);
 		nextPut: Character lf asInteger;
 		flush
+]
+
+{ #category : 'private' }
+MrgCommandLine >> writeMessages [
+
+	command ifNotNil: [ command messages do: [ :message | self write: message ] ]
 ]

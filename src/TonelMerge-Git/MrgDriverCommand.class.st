@@ -41,18 +41,18 @@ MrgDriverCommand >> notUnderstood [
 { #category : 'running' }
 MrgDriverCommand >> run [
 
-	| file status |
+	| file count |
 	file := MrgFileMerge path: (self optionAt: 'path') texts: self versions.
 	file refusal ifNotNil: [ :reason |
 		self say: ('<1s> is merged as text, because it was not understood: <2s>' expandMacrosWith: file path with: reason) ].
 	file tonel ifNil: [ ^ self notUnderstood ].
 	file markers: self markers.
 	self write: file contents in: directory / 'result'.
-	status := file conflictCount min: 127.
+	count := file conflictCount min: 127.
 	file conflicts do: [ :conflict |
 		self say: ('CONFLICT <1s>: <2s>, <3s>' expandMacrosWith: file path with: conflict label with: conflict reason) ].
 	(file hasConflicts and: [ (self optionAt: 'style') isNil ]) ifTrue: [ self writeOtherStylesOf: file ].
-	^ status
+	^ count
 ]
 
 { #category : 'private' }

@@ -516,9 +516,10 @@ resolve() {
 		option ours-label HEAD
 		option theirs-label "$(git log -1 --format='%h (%s)' "$theirs")"
 	} > "$work/options"
-	if ! run_image resolve || [ ! -f "$work/actions" ]; then
-		die 'nothing is changed'
-	fi
+	# The image writes this file when the merge is done, and then looks for warnings. What
+	# goes wrong there does not count.
+	run_image resolve
+	[ -f "$work/actions" ] || die 'nothing is changed'
 	apply_actions
 	git -c core.quotePath=false diff --name-only --diff-filter=U > "$work/left"
 	if [ -s "$work/left" ]; then

@@ -71,6 +71,10 @@ does not need the driver to be configured.
 Its status is 0 when no conflict is left, 1 when there are some, and 2 when it
 could not do its work. In the last case, it changed nothing.
 
+`resolve` looks for [warnings](conflicts.md#what-is-only-a-warning) when the merge
+is ready. When this takes too long or fails, a message says so, and you have the
+merge without the warnings.
+
 A merge that is clean for Git can still have a method twice, or a method that
 uses a variable that is no longer there. To have such a merge checked too, stop
 before the commit:

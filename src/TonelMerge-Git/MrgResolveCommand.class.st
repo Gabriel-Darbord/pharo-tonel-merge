@@ -144,15 +144,10 @@ MrgResolveCommand >> run [
 	unchosen := merge contents.
 	(self optionAt: 'favor') ifNotNil: [ :side | merge chooseAll: side asSymbol ].
 	merge files do: [ :file | self place: file ].
-	self
-		write: (String streamContents: [ :stream |
-					 actions do: [ :action |
-							 stream
-								 << action;
-								 lf ] ])
-		in: directory / 'actions'.
+	self writeActions.
+	status := 0.
 	self warn.
-	^ 0
+	^ status
 ]
 
 { #category : 'private' }
@@ -168,7 +163,7 @@ MrgResolveCommand >> wantedFilesOf: aFileMerge [
 
 { #category : 'running' }
 MrgResolveCommand >> warn [
-	"The merge is done, so nothing here can stop it. I do not know what somebody wrote in a file by hand."
+	"The merge is done and written, so nothing here can stop it: not an error, and not the time limit. I do not know what somebody wrote in a file by hand."
 
 	| warnings |
 	warnings := [ merge warnings ]
@@ -190,4 +185,22 @@ MrgResolveCommand >> withoutLabels: aText [
 								   ifTrue: [ line first: 7 ]
 								   ifFalse: [ line ]);
 						  lf ] ]
+]
+
+{ #category : 'private' }
+MrgResolveCommand >> writeActions [
+	"When the file has its name, it is complete, and the script can use it whatever comes next."
+
+	| file new |
+	file := directory / 'actions'.
+	new := directory / 'actions.new'.
+	self
+		write: (String streamContents: [ :stream |
+					 actions do: [ :action |
+							 stream
+								 << action;
+								 lf ] ])
+		in: new.
+	file ensureDelete.
+	new moveTo: file
 ]

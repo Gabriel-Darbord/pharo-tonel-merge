@@ -282,6 +282,23 @@ MrgGitCommandTest >> testResolveWarns [
 ]
 
 { #category : 'tests - resolve' }
+MrgGitCommandTest >> testResolveWhenWarningsTakeTooLong [
+	"The merge is done, and counts."
+
+	| output line |
+	self putConflictAt: 'A/Foo.class.st'.
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	output := WriteStream on: ByteArray new.
+	line := MrgCommandLine named: MrgSlowWarningsCommand commandName in: directory seconds: '3'.
+	line output: output.
+	self assert: line run equals: 0.
+	self
+		assert: output contents utf8Decoded lines
+		equals: #( 'The search for warnings took too long, and was stopped' 'CONFLICT A/Foo.class.st: Foo>>#a, changed on both sides' ).
+	self assert: self actions first equals: 'write A/Foo.class.st'
+]
+
+{ #category : 'tests - resolve' }
 MrgGitCommandTest >> testResolveWithNamesThatAreNotAscii [
 
 	| path |
