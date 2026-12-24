@@ -32,9 +32,8 @@ MrgMethodMerge >> checkRemovedNames: names by: aSide [
 
 	| used |
 	result ifNil: [ ^ self ].
-	(names anySatisfy: [ :name | result source includesSubstring: name ]) ifFalse: [ ^ self ].
-	used := (MrgMethodCode on: result source) freeNamesIn: names.
-	(versions side: aSide) ifNotNil: [ :method | used := used difference: ((MrgMethodCode on: method source) freeNamesIn: names) ].
+	used := result freeNamesIn: names.
+	(versions side: aSide) ifNotNil: [ :method | used := used difference: (method freeNamesIn: names) ].
 	used ifNotEmpty: [ self becomeConflict: 'uses the variable ' , used anyOne , ', which the other side removed' ]
 ]
 

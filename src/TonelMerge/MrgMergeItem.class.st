@@ -44,8 +44,9 @@ MrgMergeItem >> becomeConflict: aString [
 
 { #category : 'merging' }
 MrgMergeItem >> becomeMerged: aString [
-	"Somebody who sees more than me knows that my result comes from both sides."
+	"Somebody who sees more than me knows that my result comes from both sides. A conflict has no result: to write it as merged would remove the piece."
 
+	outcome = #conflict ifTrue: [ Error signal: self label , ' is a conflict' ].
 	outcome := #merged.
 	reason := aString
 ]

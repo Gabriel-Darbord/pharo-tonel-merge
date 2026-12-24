@@ -44,3 +44,16 @@ MrgPackageFiles class >> ofSnapshot: aSnapshot [
 	(TonelWriter on: directory) writeSnapshot: aSnapshot.
 	^ self inDirectory: directory
 ]
+
+{ #category : 'accessing' }
+MrgPackageFiles class >> pathOfClass: aName in: paths [
+	"The path of the file that defines the class or the trait, or nil. Tonel names the file as the class."
+
+	| names |
+	names := {
+		         (aName , '.class.st').
+		         (aName , '.trait.st') }.
+	^ paths
+		  detect: [ :path | names includes: (path copyAfterLast: $/) ]
+		  ifNone: [ paths detect: [ :path | names includes: path ] ifNone: [ nil ] ]
+]

@@ -50,6 +50,16 @@ MrgPackageMergeTest >> class: aName superclass: superclassName in: aPackage meth
 ]
 
 { #category : 'helpers' }
+MrgPackageMergeTest >> class: aName superclass: superclassName variables: names methods: associations [
+
+	^ ('Class {<l><t>#name : ''<1s>'',<l><t>#superclass : ''<2s>'',<l><t>#instVars : [<l><3s><l><t>],<l><t>#category : ''A'',<l><t>#package : ''A''<l>}<l>'
+		   expandMacrosWith: aName
+		   with: superclassName
+		   with: (',<l>' expandMacros join: (names collect: [ :each | '<t><t>''<1s>''' expandMacrosWith: each ])))
+	  , (self methods: associations of: aName protocol: 'all')
+]
+
+{ #category : 'helpers' }
 MrgPackageMergeTest >> extensionOf: aName in: aPackage methods: associations [
 
 	^ ('Extension { #name : ''<1s>'' }<l>' expandMacrosWith: aName) , (self methods: associations of: aName protocol: '*' , aPackage)
@@ -382,6 +392,22 @@ MrgPackageMergeTest >> testRenameClassWithTheNameOfAnother [
 ]
 
 { #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndCopyItAsExtension [
+	"They have the old body twice: under a new name, and under the old name in another file. Nobody knows which one gets our change."
+
+	| old changed |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	changed := old copyReplaceAll: 'border' with: 'padding'.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> old) })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
 MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
 	"They gave the method a new name, and the old name is now an extension that calls it. We changed the body."
 
@@ -455,4 +481,175 @@ MrgPackageMergeTest >> testUnchangedFilesAreKept [
 				other.
 				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
 				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: {  })) }
+]
+
+{ #category : 'tests - variables' }
+MrgPackageMergeTest >> testUseRemovedVariableInANewSubclass [
+
+	| foo merge |
+	foo := 'A/Foo.class.st' -> (self
+		        class: 'Foo'
+		        superclass: 'Object'
+		        variables: #( 'x' 'y' )
+		        methods: {  }).
+	self
+		assertConflict: { foo }
+		with: { ('A/Foo.class.st' -> (self
+				  class: 'Foo'
+				  superclass: 'Object'
+				  variables: #( 'y' )
+				  methods: {  })) }
+		and: {
+				foo.
+				('A/Bar.class.st' -> (self
+					  class: 'Bar'
+					  superclass: 'Foo'
+					  in: 'A'
+					  methods: { ('m' -> '^ x') })) }
+		in: #( 'A/Bar.class.st' ).
+	merge := self
+		         merge: { foo }
+		         with: { ('A/Foo.class.st' -> (self
+				           class: 'Foo'
+				           superclass: 'Object'
+				           variables: #( 'y' )
+				           methods: {  })) }
+		         and: {
+				         foo.
+				         ('A/Bar.class.st' -> (self
+					           class: 'Bar'
+					           superclass: 'Foo'
+					           in: 'A'
+					           methods: { ('m' -> '^ x') })) }.
+	self assert: merge conflicts first reason equals: 'Bar>>#m uses the variable x, which the other side removed'
+]
+
+{ #category : 'tests - variables' }
+MrgPackageMergeTest >> testUseRemovedVariableInAnExtension [
+
+	| foo |
+	foo := 'A/Foo.class.st' -> (self
+		        class: 'Foo'
+		        superclass: 'Object'
+		        variables: #( 'x' 'y' )
+		        methods: {  }).
+	self
+		assertConflict: {
+				foo.
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		with: {
+				('A/Foo.class.st' -> (self
+					  class: 'Foo'
+					  superclass: 'Object'
+					  variables: #( 'y' )
+					  methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: {
+				foo.
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ x') })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - variables' }
+MrgPackageMergeTest >> testUseRemovedVariableThroughAnUnchangedClass [
+	"Foo <- Middle <- Bar, and no side changed Middle."
+
+	| foo middle bar |
+	foo := 'A/Foo.class.st' -> (self
+		        class: 'Foo'
+		        superclass: 'Object'
+		        variables: #( 'x' 'y' )
+		        methods: {  }).
+	middle := 'A/Middle.class.st' -> (self
+		           class: 'Middle'
+		           superclass: 'Foo'
+		           in: 'A'
+		           methods: {  }).
+	bar := [ :body |
+		       'A/Bar.class.st' -> (self
+			        class: 'Bar'
+			        superclass: 'Middle'
+			        in: 'A'
+			        methods: { ('m' -> body) }) ].
+	self
+		assertConflict: {
+				foo.
+				middle.
+				(bar value: '^ 0') }
+		with: {
+				('A/Foo.class.st' -> (self
+					  class: 'Foo'
+					  superclass: 'Object'
+					  variables: #( 'y' )
+					  methods: {  })).
+				middle.
+				(bar value: '^ 0') }
+		and: {
+				foo.
+				middle.
+				(bar value: '^ x') }
+		in: #( 'A/Bar.class.st' )
+]
+
+{ #category : 'tests - variables' }
+MrgPackageMergeTest >> testUseVariableOfAnotherClassWithTheSameName [
+
+	| foo bar |
+	foo := [ :names |
+		       'A/Foo.class.st' -> (self
+			        class: 'Foo'
+			        superclass: 'Object'
+			        variables: names
+			        methods: {  }) ].
+	bar := [ :body |
+		       'A/Bar.class.st' -> (self
+			        class: 'Bar'
+			        superclass: 'Object'
+			        variables: #( 'x' )
+			        methods: { ('m' -> body) }) ].
+	self
+		assertMerge: {
+				(foo value: #( 'x' 'y' )).
+				(bar value: '^ 0') }
+		with: {
+				(foo value: #( 'y' )).
+				(bar value: '^ 0') }
+		and: {
+				(foo value: #( 'x' 'y' )).
+				(bar value: '^ x') }
+		gives: {
+				(foo value: #( 'y' )).
+				(bar value: '^ x') }
+]
+
+{ #category : 'tests - variables' }
+MrgPackageMergeTest >> testUseVariableThatMovedToTheSubclass [
+	"We moved the variable from Foo to Bar, and they use it in Bar."
+
+	| foo bar |
+	foo := [ :names |
+		       'A/Foo.class.st' -> (self
+			        class: 'Foo'
+			        superclass: 'Object'
+			        variables: names
+			        methods: {  }) ].
+	bar := [ :names :body |
+		       'A/Bar.class.st' -> (self
+			        class: 'Bar'
+			        superclass: 'Foo'
+			        variables: names
+			        methods: { ('m' -> body) }) ].
+	self
+		assertMerge: {
+				(foo value: #( 'x' 'y' )).
+				(bar value: #( 'z' ) value: '^ 0') }
+		with: {
+				(foo value: #( 'y' )).
+				(bar value: #( 'x' 'z' ) value: '^ 0') }
+		and: {
+				(foo value: #( 'x' 'y' )).
+				(bar value: #( 'z' ) value: '^ x') }
+		gives: {
+				(foo value: #( 'y' )).
+				(bar value: #( 'x' 'z' ) value: '^ x') }
 ]

@@ -70,8 +70,9 @@ does not need the driver to be configured.
 Its status is 0 when no conflict is left, 1 when there are some, and 2 when it
 could not do its work. In the last case, it changed nothing.
 
-A merge that is clean for Git can still have a method twice. To have such a
-merge checked too, stop before the commit:
+A merge that is clean for Git can still have a method twice, or a method that
+uses a variable that is no longer there. To have such a merge checked too, stop
+before the commit:
 
 ```sh
 git merge --no-commit topic
@@ -91,10 +92,11 @@ without a driver, when:
 - a version of the file is not Tonel, or is not understood. This is not an
   error: the driver says nothing more;
 - the image is not there, does not start, or has an error;
+- there is no place for temporary files;
 - the merge takes too long. The limit is 30 seconds, or what
   `TONEL_MERGE_TIMEOUT` says.
 
-In the last two cases, a message says what happened. It starts with
+Except in the first case, a message says what happened. It starts with
 `tonel-merge:`, and Git shows it with its own messages.
 
 ## Settings

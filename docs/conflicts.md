@@ -17,7 +17,7 @@ leaves a conflict. This page says when.
   merged by their names.
 - The comment of the class is merged by lines.
 - When one side only gave a method another selector, a change of the other side
-  goes to the method with the new selector.
+  goes to the method with the new selector. Both must be in the same file.
 
 `resolve` and `MrgPackageMerge` see more than one file. For them, also:
 
@@ -39,7 +39,10 @@ added at the same place comes in the order of Git: ours, then theirs.
 - One side removed the method, and the other changed it.
 - Both sides added it, with two sources. This is a conflict even when only
   blanks differ.
-- Both sides put it in two different protocols.
+- Both sides put it in two different protocols. This counts for a method that has
+  a new selector too.
+- One side gave it another selector, and the other removed it or gave it a third
+  one. Each new method is in conflict.
 - The lines go together, but the method would not be safe. It is safe when:
   - it can be read, and still has the same selector;
   - every name that is not defined in the method was used in the same way by one
@@ -55,7 +58,8 @@ added at the same place comes in the order of Git: ours, then theirs.
 - Both sides removed the same variable, and each added another one. They may
   have given it two names.
 - One side removed a variable, and the other uses it in a method it changed or
-  added.
+  added. The driver sees only the methods in the file of the class. For the others,
+  see below.
 - One side changed the kind of the class, for example from a class to a trait,
   and the other changed the definition.
 - The package, the category and the tag of the result would not agree with one
@@ -70,7 +74,18 @@ Only `resolve` and `MrgPackageMerge` see these:
 - one side moved a method, and the other removed it;
 - one side removed a class, and the other added a subclass or an extension of
   it;
-- one side removed a package, and the other changed it.
+- one side removed a package, and the other changed it;
+- one side removed a variable, and the other uses it in an extension of the class
+  or in a subclass. There is no conflict when a class above still has a variable
+  with this name, because it may only have moved. Superclasses that no side changed
+  are read from the work tree. `MrgPackageMerge` knows them only when you give it
+  their files too;
+- one side gave a method another selector, and also put the old method in another
+  file, and the other changed it.
+
+Git stops before the commit only when a file has a conflict. When the driver has
+none, the merge is committed and none of this is checked. To check it, stop the
+merge yourself: see [the page about Git](git.md).
 
 ### When the tool does not follow
 
@@ -97,7 +112,8 @@ with Git, these merges have no conflict, and may be wrong:
 
 - one side removes a method, and the other adds a call to it;
 - one side changes what a method does, and the other relies on how it was;
-- each side gives one method another selector. The two new methods are kept.
+- one side gives a method another selector and also changes it, and the other
+  removes it. The new method is kept.
 
 Run your tests after a merge.
 

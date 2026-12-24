@@ -30,6 +30,10 @@ Metacello new
 **The tests of the packages.** They need `git`. The examples in the comments of
 the classes are tests too.
 
+`MrgInvariantTest` merges random edits. It also merges every pair of edits of one
+method: a new name, a new protocol, another line, or no method any more. Random
+edits seldom put two of these on the same method.
+
 **The tool with Git.** Install it, then:
 
 ```sh
@@ -61,7 +65,8 @@ It checks that:
 
 - each merge that is clean for Git gives the same bytes;
 - each result has every change of both sides, and nothing else. `MrgMergeCheck`
-  does this with the parser of Tonel, and not with the code it checks;
+  does this with the parser of Tonel, and with `git merge-file` for the methods
+  that both sides changed. It does not use the code it checks;
 - each method that was merged compiles;
 - `MrgTextMerge` and `git merge-file` agree on each file.
 

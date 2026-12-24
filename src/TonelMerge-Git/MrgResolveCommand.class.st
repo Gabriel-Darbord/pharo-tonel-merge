@@ -4,7 +4,7 @@ I merge all the Tonel files that a merge of Git changed, after Git stopped with 
 - `root`: the directory of the work tree;
 - `favor`: `ours` or `theirs`, to take that side of what is left; it can be absent.
 
-My directory holds the files that a side changed, by their paths, in `base`, `ours`, `theirs`, and in `git` as Git's own merge leaves them.
+My directory holds the files that a side changed, by their paths, in `base`, `ours`, `theirs`, and in `git` as Git's own merge leaves them. Its file `there` lists all the Tonel files of the merge: I read the classes that no side changed in the work tree, when I need their superclass.
 
 I do not touch the work tree. I write the files that must change in `files`, and what the script must do in `actions`, a line for each:
 
@@ -139,7 +139,11 @@ MrgResolveCommand >> run [
 
 	actions := OrderedCollection new.
 	git := MrgPackageFiles inDirectory: directory / 'git'.
-	merge := MrgPackageMerge fromDirectories: directory / 'base' ours: directory / 'ours' theirs: directory / 'theirs'.
+	merge := MrgPackageMerge
+		         fromDirectories: directory / 'base'
+		         ours: directory / 'ours'
+		         theirs: directory / 'theirs'
+		         unchanged: [ :className | self unchangedTextOf: className ].
 	merge markers: self markers.
 	unchosen := merge contents.
 	(self optionAt: 'favor') ifNotNil: [ :side | merge chooseAll: side asSymbol ].
@@ -161,6 +165,17 @@ MrgResolveCommand >> textAt: aPath [
 	| file |
 	file := self file: aPath in: (self fileAt: 'root').
 	^ file isFile ifTrue: [ self bytesOf: file ]
+]
+
+{ #category : 'private' }
+MrgResolveCommand >> unchangedTextOf: aClassName [
+	"The script lists all the Tonel files in `there`. Those that no side changed are in the work tree."
+
+	| list |
+	list := directory / 'there'.
+	list exists ifFalse: [ ^ nil ].
+	^ (MrgPackageFiles pathOfClass: aClassName in: (self bytesOf: list) lines) ifNotNil: [ :path |
+		  self textAt: path asByteArray utf8Decoded ]
 ]
 
 { #category : 'private' }

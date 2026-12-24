@@ -89,7 +89,8 @@ run_image() {
 
 # --- One file, for Git ------------------------------------------------------
 
-# What Git does when it has no driver: its own merge of the lines.
+# What Git does when it has no driver: its own merge of the lines. This needs no
+# other file than the three that Git gave, so that it works when nothing else does.
 merge_as_git() {
 	case $style in
 		diff3) set -- --diff3 ;;
@@ -97,18 +98,16 @@ merge_as_git() {
 		*) set -- ;;
 	esac
 	set -- "$@" --marker-size="$size" -L "$ours_label" -L "$base_label" -L "$theirs_label"
-	cp "$ours" "$work/ours"
-	# Only a recent Git has this option. Its merges use this algorithm.
-	git merge-file --diff-algorithm=histogram "$@" "$work/ours" "$base" "$theirs" 2> /dev/null
+	# Only a recent Git has the first option. Its merges use this algorithm. When
+	# Git cannot do the merge, it does not touch the file.
+	git merge-file --diff-algorithm=histogram "$@" "$ours" "$base" "$theirs" 2> /dev/null
 	status=$?
 	if [ "$status" -gt 127 ]; then
-		cp "$ours" "$work/ours"
-		git merge-file "$@" "$work/ours" "$base" "$theirs"
+		git merge-file "$@" "$ours" "$base" "$theirs"
 		status=$?
 	fi
 	# These are no files of text. Git keeps ours, and says there is a conflict.
 	[ "$status" -le 127 ] || return 1
-	cat "$work/ours" > "$ours"
 	return "$status"
 }
 
@@ -136,7 +135,9 @@ driver() {
 	style=$(git config merge.conflictStyle)
 	if ! make_work_directory; then
 		say 'cannot make a temporary directory'
-		exit 1
+		say "$path is merged as text, as Git does"
+		merge_as_git
+		exit $?
 	fi
 	option path "$path"
 	option base "$(absolute "$base")"

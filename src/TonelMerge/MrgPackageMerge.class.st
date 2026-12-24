@@ -3,9 +3,10 @@ I merge three versions of the files of a package, or of several packages. I see 
 
 - a class that one side renamed or moved to another package, and that the other side changed;
 - a method that became an extension, or that moved to another package;
-- a class that both sides put in two packages, extensions of a class that is no longer there, a superclass that is no longer there.
+- a class that both sides put in two packages, extensions of a class that is no longer there, a superclass that is no longer there;
+- a method that uses a variable which the other side removed from a class above it.
 
-A version is a dictionary, from the path of a file to its text. Only the files that are not the same in the three versions are needed.
+A version is a dictionary, from the path of a file to its text. The files that are not the same in the three versions are needed. The others can tell me the superclass of a class that no side changed.
 
 ```smalltalk
 | file base ours theirs merge |
@@ -36,7 +37,8 @@ Class {
 		'versions',
 		'files',
 		'markers',
-		'apart'
+		'apart',
+		'finder'
 	],
 	#category : 'TonelMerge-Files',
 	#package : 'TonelMerge',
@@ -57,6 +59,19 @@ MrgPackageMerge class >> fromDirectories: baseDirectory ours: oursDirectory thei
 		  base: (MrgPackageFiles inDirectory: baseDirectory)
 		  ours: (MrgPackageFiles inDirectory: oursDirectory)
 		  theirs: (MrgPackageFiles inDirectory: theirsDirectory)
+]
+
+{ #category : 'instance creation' }
+MrgPackageMerge class >> fromDirectories: baseDirectory ours: oursDirectory theirs: theirsDirectory unchanged: aBlock [
+	"The directories have only the files that a side changed. The block answers the text of the file that defines another class, from its name, or nil."
+
+	^ self new
+		  setFinder: aBlock;
+		  setVersions: (MrgTriple
+				   base: (MrgPackageFiles inDirectory: baseDirectory)
+				   ours: (MrgPackageFiles inDirectory: oursDirectory)
+				   theirs: (MrgPackageFiles inDirectory: theirsDirectory));
+		  yourself
 ]
 
 { #category : 'merging' }
@@ -209,7 +224,8 @@ MrgPackageMerge >> hasConflicts [
 MrgPackageMerge >> initialize [
 
 	super initialize.
-	markers := MrgConflictMarkers new
+	markers := MrgConflictMarkers new.
+	finder := [ :className | self unchangedTextOf: className ]
 ]
 
 { #category : 'testing' }
@@ -285,6 +301,12 @@ MrgPackageMerge >> renamedPaths [
 ]
 
 { #category : 'initialization' }
+MrgPackageMerge >> setFinder: aBlock [
+
+	finder := aBlock
+]
+
+{ #category : 'initialization' }
 MrgPackageMerge >> setVersions: aTriple [
 
 	versions := aTriple.
@@ -294,6 +316,7 @@ MrgPackageMerge >> setVersions: aTriple [
 	self checkClassesInTwoFiles.
 	self checkMissingClasses: #ours.
 	self checkMissingClasses: #theirs.
+	MrgRemovedVariables checkIn: self.
 	self checkPackageFiles
 ]
 
@@ -301,6 +324,23 @@ MrgPackageMerge >> setVersions: aTriple [
 MrgPackageMerge >> textsAt: aPath [
 
 	^ versions collect: [ :texts | texts at: aPath ifAbsent: [ nil ] ]
+]
+
+{ #category : 'accessing' }
+MrgPackageMerge >> unchangedDefinitionOf: aName [
+	"The definition of a class or a trait whose file no side changed, or nil when I do not find it or cannot read it."
+
+	^ (finder value: aName) ifNotNil: [ :text |
+			  [ (MrgTonelFile readFrom: text) definition ]
+				  on: MrgTonelError
+				  do: [ :error | nil ] ]
+]
+
+{ #category : 'private' }
+MrgPackageMerge >> unchangedTextOf: aName [
+
+	^ (MrgPackageFiles pathOfClass: aName in: versions ours keys) ifNotNil: [ :path |
+		  (self isUnchanged: path) ifTrue: [ versions ours at: path ] ]
 ]
 
 { #category : 'accessing' }

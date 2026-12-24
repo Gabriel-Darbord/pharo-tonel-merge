@@ -80,6 +80,13 @@ MrgTonelMergeTest >> fileWith: associations [
 ]
 
 { #category : 'helpers' }
+MrgTonelMergeTest >> longBody: aString [
+	"Long enough to know the method again under another name."
+
+	^ 'self doOneThing.<l><t>self doAnotherThing.<l><t>self doTheLastThing: <1s>' expandMacrosWith: aString
+]
+
+{ #category : 'helpers' }
 MrgTonelMergeTest >> merge: base with: ours and: theirs [
 
 	^ MrgTonelMerge base: base ours: ours theirs: theirs
@@ -796,6 +803,86 @@ MrgTonelMergeTest >> testRenameMethodAndChangeIt [
 	self
 		assert: (merge pieces select: [ :piece | piece isMerged ] thenCollect: [ :piece | piece reason ]) asArray
 		equals: #( 'one side changed Foo>>#old, the other gave it this name' 'its change is in Foo>>#new, the new name of the method' )
+]
+
+{ #category : 'tests - names' }
+MrgTonelMergeTest >> testRenameMethodAndMoveToTwoProtocols [
+	"One side gave it a name and a protocol, the other a body and another protocol. It must not be lost."
+
+	| base ours theirs merge |
+	base := (self definitionWith: #( 'x' )) , (self method: 'old' body: (self longBody: '1') protocol: 'private').
+	ours := (self definitionWith: #( 'x' )) , (self method: 'new' body: (self longBody: '1') protocol: 'accessing').
+	theirs := (self definitionWith: #( 'x' )) , (self method: 'old' body: (self longBody: '2') protocol: 'computing').
+	self
+		assertConflict: base
+		with: ours
+		and: theirs
+		in: 'Foo>>#new'
+		because: 'put in two protocols'.
+	self
+		assertConflict: base
+		with: theirs
+		and: ours
+		in: 'Foo>>#new'
+		because: 'put in two protocols'.
+	merge := self merge: base with: ours and: theirs.
+	merge chooseAll: #theirs.
+	self
+		assert: merge contents
+		equals: (self definitionWith: #( 'x' )) , (self method: 'new' body: (self longBody: '2') protocol: 'computing')
+]
+
+{ #category : 'tests - names' }
+MrgTonelMergeTest >> testRenameMethodInTheSameWay [
+
+	| new |
+	new := self fileWith: { ('new' -> (self longBody: '1')) }.
+	self
+		assertMerge: (self fileWith: { ('old' -> (self longBody: '1')) })
+		with: new
+		and: new
+		gives: new
+]
+
+{ #category : 'tests - names' }
+MrgTonelMergeTest >> testRenameMethodInTwoWays [
+
+	| base ours theirs merge |
+	base := self fileWith: { ('old' -> (self longBody: '1')) }.
+	ours := self fileWith: { ('one' -> (self longBody: '1')) }.
+	theirs := self fileWith: { ('two' -> (self longBody: '1')) }.
+	self
+		assertConflict: base
+		with: ours
+		and: theirs
+		in: #( 'Foo>>#one' 'Foo>>#two' ).
+	merge := self merge: base with: ours and: theirs.
+	merge chooseAll: #theirs.
+	self assert: merge contents equals: theirs
+]
+
+{ #category : 'tests - names' }
+MrgTonelMergeTest >> testRenameMethodThatTheOtherRemoved [
+
+	| base ours theirs merge |
+	base := self fileWith: { ('old' -> (self longBody: '1')) }.
+	ours := self fileWith: { ('new' -> (self longBody: '1')) }.
+	theirs := self fileWith: {  }.
+	self
+		assertConflict: base
+		with: ours
+		and: theirs
+		in: 'Foo>>#new'
+		because: 'renamed by us from Foo>>#old, removed or renamed by them'.
+	self
+		assertConflict: base
+		with: theirs
+		and: ours
+		in: 'Foo>>#new'
+		because: 'renamed by them from Foo>>#old, removed or renamed by us'.
+	merge := self merge: base with: ours and: theirs.
+	merge chooseAll: #theirs.
+	self assert: merge contents equals: theirs
 ]
 
 { #category : 'tests - names' }

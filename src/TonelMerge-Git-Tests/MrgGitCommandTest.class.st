@@ -166,6 +166,27 @@ MrgGitCommandTest >> testResolveChoosesAfterItRan [
 ]
 
 { #category : 'tests - resolve' }
+MrgGitCommandTest >> testResolveFindsTheSuperclassInTheWorkTree [
+	"Foo <- Middle <- Bar. No side changed Middle, so only the work tree has it."
+
+	| foo middle bar |
+	foo := [ :variables |
+	       'Class { #name : #Foo, #superclass : #Object, #instVars : [ <1s> ], #category : #A }<l>' expandMacrosWith: variables ].
+	middle := 'Class { #name : #Middle, #superclass : #Foo, #category : #A }<l>' expandMacros.
+	bar := [ :body |
+		       'Class { #name : #Bar, #superclass : #Middle, #category : #A }<l><l>{ #category : #all }<l>Bar %>%> m [<l><t><1s><l>]<l>'
+			       expandMacrosWith: body ].
+	self put: (foo value: '''x'', ''y''') inAll: #( 'base' 'theirs' ) at: 'A/Foo.class.st'.
+	self put: (foo value: '''y''') inAll: #( 'ours' 'git' 'root' ) at: 'A/Foo.class.st'.
+	self put: (bar value: '^ 0') inAll: #( 'base' 'ours' ) at: 'A/Bar.class.st'.
+	self put: (bar value: '^ x') inAll: #( 'theirs' 'git' 'root' ) at: 'A/Bar.class.st'.
+	self put: middle at: 'root/A/Middle.class.st'.
+	self put: 'A/Bar.class.st<l>A/Foo.class.st<l>A/Middle.class.st<l>' expandMacros at: 'there'.
+	self resolveWith: ''.
+	self assert: (self actions anySatisfy: [ :action | action beginsWith: 'conflict A/Bar.class.st' ])
+]
+
+{ #category : 'tests - resolve' }
 MrgGitCommandTest >> testResolveFollowsTheMovedClass [
 	"We moved the class to another package, and they changed a method."
 

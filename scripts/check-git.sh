@@ -147,6 +147,17 @@ is 'markers' '<<<<<<< |||||||  =======  >>>>>>>' "$(grep -E '^(<<<<<<<|\|\|\|\|\
 has 'names' '>>>>>>> theirs' "$(cat Foo.class.st)"
 is 'other methods' 3 "$(grep -c -E '>> (b|c|d) ' Foo.class.st)"
 
+begin 'a renamed method in two protocols'
+long() { printf 'self doOneThing.\n\tself doAnotherThing.\n\t^ self theLastThing: %s' "$1"; }
+renamed_base() { { class Foo A; protocol=private; methods old "$(long 1)"; } | put Foo.class.st; }
+renamed_ours() { { class Foo A; protocol=accessing; methods new "$(long 1)"; } | put Foo.class.st; }
+renamed_theirs() { { class Foo A; protocol=computing; methods old "$(long 2)"; } | put Foo.class.st; }
+branches renamed_base renamed_ours renamed_theirs
+git merge theirs > output 2>&1
+is 'status' 1 $?
+has 'message' 'CONFLICT Foo.class.st: Foo>>#new, put in two protocols' "$(cat output)"
+is 'both versions' 2 "$(grep -c '>> new' Foo.class.st)"
+
 begin 'two common ancestors'
 added_base
 commit base
@@ -201,6 +212,14 @@ as_git changed_base changed_ours changed_theirs
 has 'message' 'there is no image' "$(cat output)"
 unset TONEL_MERGE_IMAGE
 
+begin 'no temporary directory'
+real_directory=${TMPDIR-}
+TMPDIR=$place/none
+export TMPDIR
+as_git changed_base changed_ours changed_theirs
+has 'message' 'cannot make a temporary directory' "$(cat output)"
+if [ -n "$real_directory" ]; then TMPDIR=$real_directory; else unset TMPDIR; fi
+
 begin 'an image that crashes'
 printf '#!/bin/sh\necho broken >&2\nkill -SEGV $$\n' > "$place/crash"
 chmod +x "$place/crash"
@@ -248,6 +267,35 @@ is 'no commit' "$before" "$(git rev-parse HEAD)"
 rm output
 git commit -q -m merge
 is 'commit' '' "$(git status --short)"
+
+# The class loses a variable on one side. The other uses it in a new subclass of a
+# subclass that nobody changed, so that only the work tree says what is above.
+variable_base() {
+	class Foo A | sed "s/#superclass : 'Object',/&\\
+	#instVars : [\\
+		'x',\\
+		'y'\\
+	],/" | put A/Foo.class.st
+	class Middle A | sed 's/Object/Foo/' | put A/Middle.class.st
+}
+variable_ours() {
+	variable_base
+	grep -v "'x'," A/Foo.class.st > new
+	mv new A/Foo.class.st
+}
+variable_theirs() {
+	variable_base
+	class Bar A m '^ x' | sed 's/Object/Middle/' | put A/Bar.class.st
+}
+
+begin 'resolve a removed variable'
+branches variable_base variable_ours variable_theirs
+git merge --no-commit theirs > output 2>&1
+is 'status of Git' 0 $?
+"$tool" resolve > output 2>&1
+is 'status' 1 $?
+has 'message' 'Bar>>#m uses the variable x, which the other side removed' "$(cat output)"
+is 'unmerged' 'A/Bar.class.st' "$(git diff --name-only --diff-filter=U)"
 
 begin 'resolve in a rebase'
 branches moved_base moved_theirs moved_ours

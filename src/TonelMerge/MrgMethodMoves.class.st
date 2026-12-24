@@ -4,6 +4,7 @@ I look at the methods that are not in the same file in the three versions: a met
 - One side moved the method and the other changed it: the change goes with the method.
 - One side moved it and the other removed it: a conflict in the new file.
 - Both sides put it in two files: a conflict in each, so that it is not there twice.
+- One side moved it and also gave it another name in the old file, and the other changed it: a conflict in the new file.
 
 I change the merges of the files, and I answer nothing.
 
@@ -35,15 +36,17 @@ MrgMethodMoves class >> followIn: fileMerges [
 
 { #category : 'private' }
 MrgMethodMoves >> carry: aKey places: files [
-	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, the method in the new place is another one."
+	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, the method in the new place is another one, or else nobody knows which of the two gets them."
 
 	| target merge old |
 	old := files base tonel methodAt: aKey.
-	old isMerged ifTrue: [ ^ self ].
 	target := files base == files ours
 		          ifTrue: [ files theirs ]
 		          ifFalse: [ files ours ].
 	merge := MrgMethodMerge versions: (self versionsOf: aKey places: files).
+	old isMerged ifTrue: [
+			merge isConflict ifTrue: [ ^ self ].
+			merge becomeConflict: 'moved here, and also given another name in ' , files base path ].
 	target tonel replace: (target tonel methodAt: aKey) with: merge.
 	old outcome = #conflict ifFalse: [ ^ self ].
 	old

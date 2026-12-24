@@ -53,6 +53,17 @@ MrgTonelMethod >> declaration [
 ]
 
 { #category : 'accessing' }
+MrgTonelMethod >> freeNamesIn: names [
+	"Those of the names that I use for something outside of me. To read the source takes time, so I look for the text first."
+
+	| source |
+	source := self source.
+	^ (names anySatisfy: [ :name | source includesSubstring: name ])
+		  ifTrue: [ (MrgMethodCode on: source) freeNamesIn: names ]
+		  ifFalse: [ Set new ]
+]
+
+{ #category : 'accessing' }
 MrgTonelMethod >> gap [
 
 	^ gap

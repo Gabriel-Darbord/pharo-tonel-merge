@@ -267,6 +267,17 @@ MrgGitReference >> textOf: lines [
 ]
 
 { #category : 'merging' }
+MrgGitReference >> textOfMerge: triple [
+	"What git merge-file makes of three texts, or nil when it has a conflict."
+
+	^ [
+		  directory ensureCreateDirectory.
+		  self writeTriple: triple at: 1.
+		  self runScript: 'cd 1 && git merge-file -p -q ours base theirs > merged || rm merged'.
+		  self readOrNil: directory / '1' / 'merged' ] ensure: [ directory ensureDeleteAll ]
+]
+
+{ #category : 'merging' }
 MrgGitReference >> variants [
 	"For each variant: its name, the options of git merge-file, the style and the choice."
 

@@ -47,6 +47,20 @@ MrgFileMerge >> becomeConflict: aString [
 	whole becomeConflict: aString
 ]
 
+{ #category : 'checking' }
+MrgFileMerge >> checkRemovedNames: names by: aSide [
+	"The side removed these variables, from my class or from one above it. When only the other side has the file, it is merged as a whole, and one method that uses such a variable makes it a conflict."
+
+	tonel ifNotNil: [ ^ tonel checkRemovedNames: names by: aSide ].
+	(self hasConflicts or: [ (texts side: aSide) isNotNil ]) ifTrue: [ ^ self ].
+	(self methodsOf: whole result) do: [ :method |
+			| used |
+			used := method freeNamesIn: names.
+			used ifNotEmpty: [
+					^ self becomeConflict:
+						  ('<1s> uses the variable <2s>, which the other side removed' expandMacrosWith: method label with: used anyOne) ] ]
+]
+
 { #category : 'choosing' }
 MrgFileMerge >> chooseAll: aSide [
 
@@ -157,6 +171,16 @@ MrgFileMerge >> mergeWhole [
 
 	tonel := nil.
 	whole := MrgWholeFileMerge versions: texts
+]
+
+{ #category : 'private' }
+MrgFileMerge >> methodsOf: aText [
+	"None when I cannot read it, or when it is nil."
+
+	aText ifNil: [ ^ #(  ) ].
+	^ [ (MrgTonelFile readFrom: aText) methods ]
+		  on: MrgTonelError
+		  do: [ :error | #(  ) ]
 ]
 
 { #category : 'accessing' }
