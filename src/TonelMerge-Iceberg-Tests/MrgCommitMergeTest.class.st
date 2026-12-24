@@ -154,11 +154,15 @@ MrgCommitMergeTest >> testRefusesToWriteOverAFile [
 { #category : 'tests' }
 MrgCommitMergeTest >> testRefusesWhatIsNotText [
 
-	self
-		base: { ('picture.png' -> (String with: Character null)) }
-		ours: { ('picture.png' -> (String with: Character null with: $a)) }
-		theirs: { ('picture.png' -> (String with: Character null with: $b)) }.
-	self shouldRefuse: [ self merge ] because: 'picture.png, which is not text'
+	#( 'picture.png' 'src/data.st' ) do: [ :path |
+			self
+				base: { (path -> (String with: Character null)) }
+				ours: { (path -> (String with: Character null with: $a)) }
+				theirs: { (path -> (String with: Character null with: $b)) }.
+			self shouldRefuse: [ self merge ] because: path , ', which is not text'.
+			self
+				tearDown;
+				setUp ]
 ]
 
 { #category : 'tests' }
@@ -179,6 +183,21 @@ MrgCommitMergeTest >> testRefusesWhenThereIsNothingToMerge [
 	self shouldRefuse: [ MrgCommitMerge of: (repository branchNamed: 'before') into: repository ] because: 'already'.
 	self branch: 'after' at: (self commit: { ('README.md' -> 'four') } asDictionary after: ours).
 	self shouldRefuse: [ MrgCommitMerge of: (repository branchNamed: 'after') into: repository ] because: 'no commit of its own'
+]
+
+{ #category : 'tests' }
+MrgCommitMergeTest >> testTonelFileThatIsNotText [
+	"Only one side changed it, so there is nothing to merge in it."
+
+	| data |
+	data := [ :character | 'src/data.st' -> (String with: Character null with: character) ].
+	self
+		base: { (data value: $a) } , (self methodBodies: #( '^ 1' '^ 1' '^ 1' ))
+		ours: (self methodBodies: #( '^ 2' '^ 1' '^ 1' ))
+		theirs: { (data value: $b) } , (self methodBodies: #( '^ 1' '^ 1' '^ 3' )).
+	self merge commitWithMessage: 'Merge'.
+	self assert: (self file: 'src/data.st') equals: (data value: $b) value.
+	self assert: (#( a b c ) collect: [ :each | self foo perform: each ]) equals: #( 2 1 3 )
 ]
 
 { #category : 'tests' }

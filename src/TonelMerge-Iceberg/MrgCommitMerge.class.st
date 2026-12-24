@@ -30,7 +30,8 @@ Class {
 		'objects',
 		'changes',
 		'packageMerge',
-		'name'
+		'name',
+		'merged'
 	],
 	#category : 'TonelMerge-Iceberg',
 	#package : 'TonelMerge-Iceberg'
@@ -122,27 +123,30 @@ MrgCommitMerge >> hasConflicts [
 	^ packageMerge hasConflicts
 ]
 
-{ #category : 'merging' }
-MrgCommitMerge >> isMerged: aPath [
-	"Answer whether the versions of this file go through the merge. A class can go from one Tonel file to another, so all of them do. For the others, one side can be enough."
+{ #category : 'initialization' }
+MrgCommitMerge >> initialize [
 
-	| entries |
-	entries := changes at: aPath.
-	(entries versions allSatisfy: [ :entry | entry isNil or: [ entry isFile ] ]) ifTrue: [
-		^ (aPath endsWith: '.st') or: [ entries outcome = #conflict ] ].
-	entries outcome = #conflict ifTrue: [ self refuse: ('both sides changed <1s>, which is not a file' expandMacrosWith: aPath) ].
-	^ false
+	super initialize.
+	merged := Set new
+]
+
+{ #category : 'testing' }
+MrgCommitMerge >> isMerged: aPath [
+	"Answer whether the versions of this file go through the merge. If not, the side that changed it has the result."
+
+	^ merged includes: aPath
 ]
 
 { #category : 'merging' }
 MrgCommitMerge >> mergeFiles [
 
-	| texts |
-	texts := MrgTriple base: Dictionary new ours: Dictionary new theirs: Dictionary new.
-	changes paths select: [ :path | self isMerged: path ] thenDo: [ :path |
-			#( base ours theirs ) do: [ :side |
-				((changes at: path) side: side) ifNotNil: [ :entry | (texts side: side) at: path put: (self textOf: entry at: path) ] ] ].
-	packageMerge := MrgPackageMerge versions: texts unchanged: self unchangedFiles
+	| versions |
+	versions := MrgTriple base: Dictionary new ours: Dictionary new theirs: Dictionary new.
+	changes paths select: [ :path | self needsMerge: path ] thenDo: [ :path |
+			(self textsAt: path) ifNotNil: [ :texts |
+					merged add: path.
+					#( base ours theirs ) do: [ :side | (texts side: side) ifNotNil: [ :text | (versions side: side) at: path put: text ] ] ] ].
+	packageMerge := MrgPackageMerge versions: versions unchanged: self unchangedFiles
 ]
 
 { #category : 'accessing' }
@@ -160,6 +164,18 @@ MrgCommitMerge >> modeAt: aPath [
 	(changes paths includes: aPath) ifFalse: [ ^ 8r100644 ].
 	modes := (changes at: aPath) collect: [ :entry | entry mode ].
 	^ modes chosen ifNil: [ modes versions detect: [ :mode | mode isNotNil ] ]
+]
+
+{ #category : 'merging' }
+MrgCommitMerge >> needsMerge: aPath [
+	"A class can go from one Tonel file to another, so all of them go through the merge. For the other files, one side can be enough."
+
+	| entries |
+	entries := changes at: aPath.
+	(entries versions allSatisfy: [ :entry | entry isNil or: [ entry isFile ] ]) ifTrue: [
+		^ (aPath endsWith: '.st') or: [ entries outcome = #conflict ] ].
+	entries outcome = #conflict ifTrue: [ self refuse: ('both sides changed <1s>, which is not a file' expandMacrosWith: aPath) ].
+	^ false
 ]
 
 { #category : 'opening' }
@@ -226,13 +242,15 @@ MrgCommitMerge >> setCommitish: aCommitish repository: anIceRepository [
 ]
 
 { #category : 'merging' }
-MrgCommitMerge >> textOf: anEntry at: aPath [
-	"Git takes a file with a null byte for one that is no text. To merge its lines would destroy it."
+MrgCommitMerge >> textsAt: aPath [
+	"The versions of a file, or nil when it is not text and one side has the result. Git takes a file with a null byte for one that is no text. To merge its lines would destroy it."
 
-	| text |
-	text := objects textOf: anEntry id.
-	(text includes: Character null) ifTrue: [ self refuse: ('both sides changed <1s>, which is not text' expandMacrosWith: aPath) ].
-	^ text
+	| entries texts |
+	entries := changes at: aPath.
+	texts := entries collect: [ :entry | objects textOf: entry id ].
+	(texts versions noneSatisfy: [ :text | text isNotNil and: [ text includes: Character null ] ]) ifTrue: [ ^ texts ].
+	entries outcome = #conflict ifTrue: [ self refuse: ('both sides changed <1s>, which is not text' expandMacrosWith: aPath) ].
+	^ nil
 ]
 
 { #category : 'merging' }
