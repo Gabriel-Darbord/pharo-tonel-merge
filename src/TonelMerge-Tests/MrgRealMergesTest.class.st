@@ -33,7 +33,7 @@ MrgRealMergesTest >> defaultTimeLimit [
 { #category : 'helpers' }
 MrgRealMergesTest >> directory: aString [
 
-	^ (Smalltalk os environment at: 'TONEL_MERGE_RECORDS' ifAbsent: [ self skip: 'There are no merges of a real repository' ])
+	^ (OSEnvironment current at: 'TONEL_MERGE_RECORDS' ifAbsent: [ self skip: 'There are no merges of a real repository' ])
 		  asFileReference / aString
 ]
 

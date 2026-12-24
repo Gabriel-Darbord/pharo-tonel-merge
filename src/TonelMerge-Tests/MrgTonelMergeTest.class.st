@@ -447,6 +447,21 @@ MrgTonelMergeTest >> testClassSideIsAnotherMethod [
 		gives: ours , (self method: 'a' body: '^ 2')
 ]
 
+{ #category : 'tests - sound methods' }
+MrgTonelMergeTest >> testCodeAfterReturnThatWasThere [
+	"Each version has the same code after a return. The merge does not make it worse."
+
+	| file |
+	file := [ :first :last |
+		        self fileWith:
+			        { ('a' -> ('<l><t>self <1s>.<l><t>^ 1.<l><t>self two.<l><t>self three.<l><t>^ <2s>' expandMacrosWith: first with: last)) } ].
+	self
+		assertMerge: (file value: 'one' value: '2')
+		with: (file value: 'ONE' value: '2')
+		and: (file value: 'one' value: '3')
+		gives: (file value: 'ONE' value: '3')
+]
+
 { #category : 'tests - files' }
 MrgTonelMergeTest >> testExtension [
 
@@ -561,6 +576,18 @@ MrgTonelMergeTest >> testLastMethodWithoutLineEnd [
 		gives: (self fileWith: {
 					 ('a' -> '^ 1').
 					 ('b' -> '^ 2') }) allButLast
+]
+
+{ #category : 'tests - sound methods' }
+MrgTonelMergeTest >> testLinesTogetherLeaveCodeAfterReturn [
+	"One side answers the result, the other answers something else after it. Pharo 14 and later do not compile both together."
+
+	self
+		assertConflict: (self fileWith: { ('a' -> 'self<l><t><t>x: 1<l><t><t>y: 2<l><t><t>z: 3' expandMacros) })
+		with: (self fileWith: { ('a' -> '^ self<l><t><t>x: 1<l><t><t>y: 2<l><t><t>z: 3' expandMacros) })
+		and: (self fileWith: { ('a' -> 'self<l><t><t>x: 1<l><t><t>y: 2<l><t><t>z: 3.<l><t>^ 0' expandMacros) })
+		in: 'Foo>>#a'
+		because: 'changed on both sides, and the lines put together would not be a sound method'
 ]
 
 { #category : 'tests - sound methods' }

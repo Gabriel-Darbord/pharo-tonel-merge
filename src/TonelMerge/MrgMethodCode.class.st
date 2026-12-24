@@ -7,7 +7,7 @@ Lines that go well together as text can make a method that does not compile, or 
 - a bound name is a temporary variable or an argument;
 - a hiding name is bound at a place where it is bound already.
 
-A merged method is safe when it can be read, and when no name changed its role from what the side it comes from meant.
+A merged method is safe when it can be read, when no name changed its role from what the side it comes from meant, and when no statement comes after a return, where it would never run.
 
 ```smalltalk
 | ours theirs merged |
@@ -80,6 +80,15 @@ MrgMethodCode >> freeNamesIn: names [
 		  ifFalse: [ Set new ]
 ]
 
+{ #category : 'testing' }
+MrgMethodCode >> hasSyntaxError [
+	"From Pharo 14 on, a statement after a return is an error. It can still be read."
+
+	| unreachable |
+	unreachable := self unreachableStatements.
+	^ ast allNotices anySatisfy: [ :notice | notice isWarning not and: [ (unreachable identityIncludes: notice node) not ] ]
+]
+
 { #category : 'accessing' }
 MrgMethodCode >> hidingNames [
 
@@ -123,6 +132,8 @@ MrgMethodCode >> isReadable [
 MrgMethodCode >> isSafeMergeOf: ours with: theirs [
 
 	(self isReadable and: [ ours isReadable and: [ theirs isReadable ] ]) ifFalse: [ ^ false ].
+	(self unreachableStatements isEmpty or: [ ours unreachableStatements notEmpty or: [ theirs unreachableStatements notEmpty ] ])
+		ifFalse: [ ^ false ].
 	^ self selector = ours selector and: [
 			  (self freeNames allSatisfy: [ :name | (ours freeNames includes: name) or: [ theirs freeNames includes: name ] ]) and: [
 					  (self hidingNames allSatisfy: [ :name | (ours hidingNames includes: name) or: [ theirs hidingNames includes: name ] ])
@@ -147,9 +158,22 @@ MrgMethodCode >> selector [
 { #category : 'initialization' }
 MrgMethodCode >> setSource: aString [
 
-	ast := [ OCParser parseMethod: (self decode: aString) ]
-		       on: Error
-		       do: [ :error | nil ]
+	[ ast := OCParser parseFaultyMethod: (self decode: aString) ]
+		on: Error
+		do: [ :error | ^ self ].
+	self hasSyntaxError ifTrue: [ ast := nil ]
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> unreachableStatements [
+
+	| statements |
+	statements := OrderedCollection new.
+	ast allChildren select: [ :node | node isSequence ] thenDo: [ :node |
+			node statements
+				detect: [ :statement | statement isReturn ]
+				ifFound: [ :return | statements addAll: (node statements allButFirst: (node statements identityIndexOf: return)) ] ].
+	^ statements
 ]
 
 { #category : 'testing' }
