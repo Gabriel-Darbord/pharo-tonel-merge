@@ -237,7 +237,7 @@ wait_for_answer() {
 			sleep 1
 		}
 	done
-	read -r status < "$request/status"
+	read -r status 2> /dev/null < "$request/status"
 }
 
 is_server_there() {
@@ -266,33 +266,41 @@ driver() {
 	ours_label=$label
 	set_label "${8:-}" theirs
 	theirs_label=$label
-	if ask_server driver_options; then
-		answer=$request
-		[ ! -s "$answer/messages" ] || cat "$answer/messages" >&2
+	if ask_server driver_options && take_answer "$request"; then
+		[ ! -s "$request/messages" ] || cat "$request/messages" >&2
+		: 2> /dev/null > "$request/taken"
 	elif make_work_directory; then
-		answer=$work
 		driver_options > "$work/options"
 		run_image driver
 		status=$?
+		take_answer "$work" || status=202
 	else
 		say 'cannot make a temporary directory'
-		answer=
 		status=202
 	fi
-	if [ "$status" -le 127 ] && [ -f "$answer/result" ]; then
-		result=$answer/result
-		if [ "$status" -gt 0 ]; then
-			style=$(git config merge.conflictStyle)
-			[ ! -f "$result.$style" ] || result=$result.$style
-		fi
-		cat "$result" > "$ours"
-	else
+	if [ "$status" -gt 127 ]; then
 		[ "$status" -eq 200 ] || say "$path is merged as text, as Git does"
 		merge_as_git
 		status=$?
 	fi
-	[ "$answer" != "${request-no request}" ] || : 2> /dev/null > "$answer/taken"
 	exit "$status"
+}
+
+# Write the result over our version, if there is one. Somebody can delete the answer
+# at any time: the result is open before our version is touched.
+take_answer() { # the directory of the answer
+	[ "$status" -le 127 ] || return 0
+	result=$1/result
+	if [ "$status" -gt 0 ]; then
+		style=$(git config merge.conflictStyle)
+		[ ! -f "$result.$style" ] || result=$result.$style
+	fi
+	unwritten=
+	{ cat > "$ours" || unwritten=yes; } 2> /dev/null < "$result" || return 1
+	[ -n "$unwritten" ] || return 0
+	say "cannot write $ours"
+	# For Git, this is an error and not a conflict.
+	exit 129
 }
 
 driver_options() {
