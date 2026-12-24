@@ -67,6 +67,21 @@ MrgGitCommandTest >> putConflictAt: aPath [
 		do: [ :each :value | self put: (self classNamed: 'Foo' methods: { ('a' -> value) }) at: each , '/' , aPath ]
 ]
 
+{ #category : 'helpers' }
+MrgGitCommandTest >> putRemovedMethodIn: result [
+	"We removed a method, and they call it. The result is in the directories."
+
+	| foo bar |
+	foo := self classNamed: 'Foo' methods: { ('zork' -> '^ 1') }.
+	bar := self classNamed: 'Bar' methods: { ('a' -> '^ 1') }.
+	self put: foo inAll: #( 'base' 'theirs' ) at: 'A/Foo.class.st'.
+	self put: (self classNamed: 'Foo' methods: #(  )) inAll: #( 'ours' ) , result at: 'A/Foo.class.st'.
+	self put: bar inAll: #( 'base' 'ours' ) at: 'A/Bar.class.st'.
+	self put: (bar copyReplaceAll: '^ 1' with: '^ Foo new zork') inAll: #( 'theirs' ) , result at: 'A/Bar.class.st'.
+	self put: 'A/Bar.class.st<l>A/Baz.class.st<l>A/Foo.class.st<l>' expandMacros at: 'there'.
+	self put: (self classNamed: 'Baz' methods: { ('b' -> '^ 1') }) at: 'root/A/Baz.class.st'
+]
+
 { #category : 'running' }
 MrgGitCommandTest >> resolveWith: aString [
 
@@ -86,6 +101,7 @@ MrgGitCommandTest >> testCommandsHaveNames [
 
 	self assert: (MrgGitCommand named: 'driver') equals: MrgDriverCommand.
 	self assert: (MrgGitCommand named: 'resolve') equals: MrgResolveCommand.
+	self assert: (MrgGitCommand named: 'warn') equals: MrgWarnCommand.
 	self assert: (MrgGitCommand named: 'other') isNil
 ]
 
@@ -165,6 +181,19 @@ MrgGitCommandTest >> testResolveChoosesAfterItRan [
 	self assert: self actions equals: #( 'write A/Foo.class.st' 'resolved A/Foo.class.st' )
 ]
 
+{ #category : 'tests' }
+MrgGitCommandTest >> testResolveDoesNotWarnAboutAnEditedFile [
+
+	| command |
+	self putRemovedMethodIn: #( 'git' 'root' ).
+	self put: (self classNamed: 'Bar' methods: { ('a' -> '^ 2') }) at: 'root/A/Bar.class.st'.
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	command := MrgResolveCommand on: directory.
+	command run.
+	self assert: (self actions includes: 'edited A/Bar.class.st').
+	self assertEmpty: command messages
+]
+
 { #category : 'tests - resolve' }
 MrgGitCommandTest >> testResolveFindsTheSuperclassInTheWorkTree [
 	"Foo <- Middle <- Bar. No side changed Middle, so only the work tree has it."
@@ -240,6 +269,35 @@ MrgGitCommandTest >> testResolveReportsAConflict [
 			(String tab join: #( 'conflict A/Foo.class.st' 'A/Foo.class.st' 'A/Foo.class.st' 'A/Foo.class.st' )) }
 ]
 
+{ #category : 'tests' }
+MrgGitCommandTest >> testResolveWarns [
+
+	| command |
+	self putRemovedMethodIn: #( 'git' 'root' ).
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	command := MrgResolveCommand on: directory.
+	self assert: command run equals: 0.
+	self assert: command messages asArray equals: { self warning }.
+	self denyEmpty: (self actions select: [ :action | action = 'resolved A/Bar.class.st' ])
+]
+
+{ #category : 'tests - resolve' }
+MrgGitCommandTest >> testResolveWhenWarningsTakeTooLong [
+	"The merge is done, and counts."
+
+	| output line |
+	self putConflictAt: 'A/Foo.class.st'.
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	output := WriteStream on: ByteArray new.
+	line := MrgCommandLine named: MrgSlowWarningsCommand commandName in: directory seconds: '3'.
+	line output: output.
+	self assert: line run equals: 0.
+	self
+		assert: output contents utf8Decoded lines
+		equals: #( 'The search for warnings took too long, and was stopped' 'CONFLICT A/Foo.class.st: Foo>>#a, changed on both sides' ).
+	self assert: self actions first equals: 'write A/Foo.class.st'
+]
+
 { #category : 'tests - resolve' }
 MrgGitCommandTest >> testResolveWithNamesThatAreNotAscii [
 
@@ -250,8 +308,50 @@ MrgGitCommandTest >> testResolveWithNamesThatAreNotAscii [
 	self assert: self actions first equals: 'write ' , path
 ]
 
+{ #category : 'tests' }
+MrgGitCommandTest >> testWarn [
+
+	| command |
+	self putRemovedMethodIn: #( 'root' ).
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	command := MrgWarnCommand on: directory.
+	self assert: command run equals: 1.
+	self assert: command messages asArray equals: { self warning }
+]
+
+{ #category : 'tests' }
+MrgGitCommandTest >> testWarnWhenAFileThatNobodyChangedHasTheMethod [
+
+	| command |
+	self putRemovedMethodIn: #( 'root' ).
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	self put: (self classNamed: 'Baz' methods: { ('zork' -> '^ 1') }) at: 'root/A/Baz.class.st'.
+	command := MrgWarnCommand on: directory.
+	self assert: command run equals: 0.
+	self assertEmpty: command messages
+]
+
+{ #category : 'tests' }
+MrgGitCommandTest >> testWarnWhenTheAuthorRepairedTheMerge [
+	"The result is what somebody committed."
+
+	| command |
+	self putRemovedMethodIn: #( 'root' ).
+	self put: 'root=root<l>' expandMacros at: 'options'.
+	self put: (self classNamed: 'Bar' methods: { ('a' -> '^ 1') }) at: 'root/A/Bar.class.st'.
+	command := MrgWarnCommand on: directory.
+	self assert: command run equals: 0.
+	self assertEmpty: command messages
+]
+
 { #category : 'accessing' }
 MrgGitCommandTest >> textAt: aPath [
 
 	^ (directory resolve: aPath) binaryReadStreamDo: [ :stream | stream upToEnd utf8Decoded ]
+]
+
+{ #category : 'helpers' }
+MrgGitCommandTest >> warning [
+
+	^ 'WARNING A/Bar.class.st:5: Bar>>#a calls #zork, and we removed Foo>>#zork from A/Foo.class.st'
 ]

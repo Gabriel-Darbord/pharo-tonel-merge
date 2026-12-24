@@ -12,7 +12,8 @@ SmalltalkCISpec {
       'TextMerge-Tests',
       'TonelMerge-Tests',
       'TonelMerge-Git-Tests',
-      'TonelMerge-UI-Tests'
+      'TonelMerge-UI-Tests',
+      'TonelMerge-Iceberg-Tests'
     ]
   }
 }

@@ -48,6 +48,13 @@ MrgMethodMerge >> checkRemovedNames: names by: aSide [
 ]
 
 { #category : 'testing' }
+MrgMethodMerge >> hasOtherDeclaration [
+	"Answer whether a side changed the line with the selector and the arguments."
+
+	^ versions versions allButFirst anySatisfy: [ :method | method isNotNil and: [ method declaration ~= versions base declaration ] ]
+]
+
+{ #category : 'testing' }
 MrgMethodMerge >> isMethod [
 
 	^ true
@@ -164,4 +171,20 @@ MrgMethodMerge >> readPiece: aString [
 	method := reader readOnlyMethodOf: present className.
 	method key = self key ifFalse: [ MrgTonelError signal: method label , ' is not ' , self label ].
 	^ method
+]
+
+{ #category : 'merging' }
+MrgMethodMerge >> renamedTo: aMethod by: aSide [
+	"The merge under the new selector, when this side gave the method another one. The other side can have the method no more."
+
+	| renamed |
+	renamed := versions collect: [ :method | method withDeclarationOf: aMethod ].
+	^ self class versions: (MrgTriple
+			   base: renamed base
+			   ours: (aSide = #ours
+					    ifTrue: [ aMethod ]
+					    ifFalse: [ renamed ours ])
+			   theirs: (aSide = #theirs
+					    ifTrue: [ aMethod ]
+					    ifFalse: [ renamed theirs ]))
 ]

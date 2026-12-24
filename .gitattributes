@@ -1,0 +1,2 @@
+# A shell does not run a script with the line ends of Windows.
+* text=auto eol=lf

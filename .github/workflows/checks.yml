@@ -64,3 +64,58 @@ jobs:
         run: cat local/install.log
       - name: Merge, rebase, cherry-pick and revert
         run: scripts/check-git.sh
+      - name: The same, with an image for each file
+        run: scripts/check-git.sh
+        env:
+          TONEL_MERGE_STAY: 0
+      - name: Break the image that stays
+        run: scripts/check-staying-image.sh
+      - name: Merge with Iceberg in an image
+        run: scripts/check-iceberg.sh
+
+  windows:
+    name: The tool in Git on Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The script of get.pharo.org needs `unzip`, and this shell has none.
+      - name: Download Pharo
+        run: |
+          mkdir "$RUNNER_TEMP/pharo"
+          cd "$RUNNER_TEMP/pharo"
+          for file in pharoImage-x86_64 pharo-vm-Windows-x86_64-stable; do
+            curl -fsSL --retry 3 -o "$file.zip" "https://files.pharo.org/get-files/${{ inputs.pharo }}/$file.zip"
+            /c/Windows/System32/tar.exe -xf "$file.zip"
+          done
+          mv ./*.image Pharo.image
+          mv ./*.changes Pharo.changes
+      - name: Install the tool
+        id: install
+        run: bin/tonel-merge install --vm "$(find "$RUNNER_TEMP/pharo" -name PharoConsole.exe)" --image "$RUNNER_TEMP/pharo/Pharo.image"
+      - name: Show what the installation said
+        if: failure()
+        run: cat local/install.log
+      - name: Merge, rebase, cherry-pick and revert
+        run: scripts/check-git.sh
+      - name: The same, with an image for each file
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: scripts/check-git.sh
+        env:
+          TONEL_MERGE_STAY: 0
+      - name: Break the image that stays
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: scripts/check-staying-image.sh
+      - name: Merge with Iceberg in an image
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: scripts/check-iceberg.sh
+      - name: Tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: |
+          cd "$RUNNER_TEMP/pharo"
+          vm=$(find . -name PharoConsole.exe)
+          "$vm" --headless Pharo.image eval --save "Metacello new baseline: 'TonelMerge'; repository: 'tonel://$(cd "$GITHUB_WORKSPACE" && pwd -W)/src'; load: 'Tests'"
+          "$vm" --headless Pharo.image test --fail-on-failure 'TextMerge.*' 'TonelMerge.*'

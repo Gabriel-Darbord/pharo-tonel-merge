@@ -33,7 +33,10 @@ It gives you:
 - a **merge driver**, so that `git merge`, `git rebase`, `git cherry-pick` and
   `git revert` merge `.st` files by methods;
 - a **command**, `tonel-merge resolve`, that sees all the files of a merge. It
-  follows a class or a method that went to another file;
+  follows a class or a method that went to another file, and warns when one side
+  uses what the other removed;
+- a **command in Iceberg**, *Merge by methods*, that merges a branch in the image.
+  You choose for each conflict, and it commits and loads the result;
 - a **library** for Pharo tools, with a pane of the inspector to choose a side
   for each conflict;
 - the merge, the diff and the patches of **plain text**, with the results of
@@ -45,7 +48,7 @@ conflict. When it fails, for any reason, the file is merged as Git alone would.
 ## Install it for Git
 
 You need Git, a Pharo 13, 14 or 15 image, and its virtual machine. On macOS or
-Linux:
+Linux, or on Windows in *Git Bash*, the shell of Git for Windows:
 
 ```sh
 git clone https://github.com/Gabriel-Darbord/pharo-tonel-merge.git
@@ -53,7 +56,8 @@ pharo-tonel-merge/bin/tonel-merge install --vm /path/to/pharo --image /path/to/P
 ```
 
 The image is copied: yours does not change. The command ends with the lines to
-give to Git. It does not change your configuration by itself.
+give to Git. It does not change your configuration by itself. On Windows, the
+virtual machine is `PharoConsole.exe`: see [On Windows](docs/git.md#on-windows).
 
 **For all your repositories**, tell Git once what the driver is, with the
 lines that `install` printed:
@@ -82,26 +86,30 @@ Metacello new
 	load
 ```
 
-[Merging from Pharo](docs/library.md) shows the objects and the pane.
+The menu of a repository in Iceberg then has *Merge by methods*. Choose a branch,
+choose for each conflict, and push *Commit*.
+
+[Merging from Iceberg](docs/iceberg.md) says what happens then, and [Merging from
+Pharo](docs/library.md) shows the objects behind it.
 
 ## What it does not do
 
 - It does not find every wrong merge. When one side removes a method and the
-  other adds a call to it, both are kept.
+  other adds a call to it, both are kept, and there is a warning only when no other
+  class has such a method.
 - It does not merge FileTree, nor files that are not Tonel. They are merged as
   text.
-- It never commits, and it does not load the result in an image.
-- It was not tried on Windows.
+- In Git it never commits, and it does not load the result in an image. Only the
+  window for Iceberg does this, when you push its button.
 
 ## And Iceberg?
 
 Iceberg merges by methods too, in the image: it compares each side with the
-common version, and puts the two lists of changes together. It is the right
-tool when you work in an image that has the packages loaded. It differs in
-three ways:
+common version, and puts the two lists of changes together. Its command, *Merge
+to current*, stays beside the one of this project. They differ in three ways:
 
-- Iceberg merges two commits, from the image. Here, Git calls the merge, so a
-  rebase, a cherry-pick and a merge in a terminal have it as well.
+- Iceberg merges two commits, from the image. Here, Git can call the merge as
+  well, so a rebase, a cherry-pick and a merge in a terminal have it.
 - For Iceberg, a method that both sides changed is a conflict, and you choose
   one of the two sides. Here, the lines of the method are merged when the
   result is safe.
@@ -114,6 +122,7 @@ Neither Iceberg nor Tonel is changed.
 
 - [Merging from Git](docs/git.md)
 - [What is a conflict, and what is not](docs/conflicts.md)
+- [Merging from Iceberg](docs/iceberg.md)
 - [Merging from Pharo](docs/library.md)
 - [Text: diff, merge and patches](docs/text.md)
 - [Working on this project](docs/development.md)

@@ -11,6 +11,7 @@ Pharo image, and the image merges them.
 | `tonel-merge check` | Merges a small class, to see that the image works. |
 | `tonel-merge driver …` | Merges one file. Git calls it. |
 | `tonel-merge resolve [--ours \| --theirs]` | Merges all the Tonel files of the merge that Git is doing. |
+| `tonel-merge warn [<merge commit>]` | Says what looks wrong in a merge that is committed. |
 
 Run `install` again after you update your clone, or to use another version of
 Pharo.
@@ -70,6 +71,10 @@ does not need the driver to be configured.
 Its status is 0 when no conflict is left, 1 when there are some, and 2 when it
 could not do its work. In the last case, it changed nothing.
 
+`resolve` looks for [warnings](conflicts.md#what-is-only-a-warning) when the merge
+is ready. When this takes too long or fails, a message says so, and you have the
+merge without the warnings.
+
 A merge that is clean for Git can still have a method twice, or a method that
 uses a variable that is no longer there. To have such a merge checked too, stop
 before the commit:
@@ -83,6 +88,36 @@ git commit
 `resolve` needs Git 2.40 or later. With an older one, it leaves more files as they
 are, because it cannot know what Git made of them. The driver works with older
 versions.
+
+## `warn`
+
+A merge can be clean and wrong: one side removes a method, and the other adds a call
+to it. `resolve` says so when it runs. The driver cannot: it sees one file, and the
+call is often in another one. When nothing stopped the merge, ask after it:
+
+```sh
+git merge topic
+tonel-merge warn
+```
+
+It looks at the last commit, or at the merge commit that you name. It prints a line
+for each place, and changes nothing. [What is only a
+warning](conflicts.md#what-is-only-a-warning) says what it looks for. Its status is
+0 when there is nothing to say, 1 when there is a warning, and 2 when it could not
+do its work.
+
+To have this after each merge, put these lines in `.git/hooks/post-merge`, and make
+the file executable:
+
+```sh
+#!/bin/sh
+git rev-parse -q --verify HEAD^2 > /dev/null || exit 0
+exec /path/to/pharo-tonel-merge/bin/tonel-merge warn
+```
+
+Git shows the warnings with its own messages. The merge is done before the hook
+runs, so the hook cannot stop it. Git does not run it when you commit a merge that
+had conflicts: `resolve` gives the warnings then.
 
 ## When something fails
 
@@ -109,26 +144,69 @@ Except in the first case, a message says what happened. It starts with
 | `TONEL_MERGE_VM` | The program that runs the image |
 | `TONEL_MERGE_IMAGE` | The image, with the group `Git` of the baseline loaded |
 | `TONEL_MERGE_TIMEOUT` | The time limit, in seconds |
+| `TONEL_MERGE_STAY` | How long an image stays after its last file, in seconds. 60 when it is not given, and 0 for no such image |
 
-## Why there is no server
+## The image that stays
 
-The driver starts an image for each file, and the image stops after it. The
-other way is one image that stays there and answers each call. Both were
-measured, on a laptop that was busy with other work:
+To start an image takes much longer than to merge a file. So the driver starts
+one for the first file, and this image also merges the next ones: those of the
+same merge, and of the merges that come soon after. You do not start it, and you
+do not stop it.
 
-| Merge | Driver, one image for each file | Git alone, then `resolve` |
-| --- | --- | --- |
-| 1 file | 0.15 to 0.2 s | 0.45 s |
-| 10 files | 1.4 to 2.1 s | 1.1 s |
-| 100 files | 15 to 19 s | 7 to 8 s |
+It ends by itself:
 
-The files count only when both sides changed them: Git merges the others by
-itself, whatever the size of the repository.
+- when it had nothing to do for a minute, or for the time that `TONEL_MERGE_STAY`
+  says. The time when the computer sleeps counts;
+- when `install` made another image;
+- when its directory is no longer there.
 
-An image starts in less than a tenth of a second. This is all that a server
-could save for each file. In exchange, there would be a process to start, to
-watch and to stop, and it could be of another version than the script. For a
-merge of many files, one image does them all after the merge: this is
-`resolve`. The two ways give the same files.
+The script and the image write files for each other, in a new directory of
+`local/server` that only you can open. There is no socket, and nothing listens on
+the network. Two merges at the same time use the same image, one file after the
+other. When you use another image or virtual machine with the variables above, it
+has an image of its own.
+
+When something is wrong with the image that stays, the driver starts an image for
+this file alone. This is so when it was killed, when it does not answer, or when
+you cannot write in `local/`. The next file starts a new image that stays. An
+image that is not ready after ten seconds is stopped. When one cannot even start,
+the driver does not try again for ten minutes.
+
+`TONEL_MERGE_STAY=0` is the way without it: one image for each file.
+
+## On Windows
+
+Use *Git Bash*, the shell of Git for Windows, to run `install` and the other
+commands. Git itself can be called from any terminal: it runs the driver with this
+shell.
+
+Give `PharoConsole.exe` to `--vm`, and not `Pharo.exe`:
+
+```sh
+bin/tonel-merge install --vm 'C:\Pharo\vm\PharoConsole.exe' --image 'C:\Pharo\Pharo.image'
+```
+
+On Windows, two images cannot have the same file of changes open at the same time,
+unless it is read-only. `install` makes the one of its copy read-only. When you give
+an image of your own with `TONEL_MERGE_IMAGE`, do it yourself:
+`chmod a-w Pharo.changes`.
+
+## How long it takes
+
+These are the seconds for a whole `git merge`, on a laptop that was busy with
+other work. Both sides changed each file: Git merges the others by itself,
+whatever the size of the repository.
+
+| Merge | Git alone | Driver | Driver, one image for each file | Git alone, then `resolve` |
+| --- | --- | --- | --- | --- |
+| 1 file | 0.04 | 0.08 | 0.22 | 0.5 |
+| 20 files | 0.04 | 0.7 | 3.6 | 1.5 |
+| 300 files | 0.3 | 10 | 53 | 15 |
+
+The first file of a merge can also wait for the image to start, which takes about
+0.2 seconds. The merge of one file takes 2 or 3 milliseconds in the image. Most of
+the rest is the time that Git needs to start the script.
+
+`scripts/measure.sh` measures this on your computer.
 
 To use `resolve` alone, do not configure the driver.

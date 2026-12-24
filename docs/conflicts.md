@@ -17,7 +17,8 @@ leaves a conflict. This page says when.
   merged by their names.
 - The comment of the class is merged by lines.
 - When one side only gave a method another selector, a change of the other side
-  goes to the method with the new selector. Both must be in the same file.
+  goes to the method with the new selector. The driver knows only the methods
+  of one file: see below for the others.
 
 `resolve` and `MrgPackageMerge` see more than one file. For them, also:
 
@@ -26,7 +27,10 @@ leaves a conflict. This page says when.
   the lines of their methods are the same, and when no other class looks like
   them;
 - a method that one side moved to another file, as an extension or back, is
-  merged in its new file.
+  merged in its new file;
+- a method that one side moved to another file and also gave another selector is
+  merged in its new file, with its new selector. The proof is the body: it is the
+  same, it is not very short, and no other method of the class has it.
 
 The order of the methods is the one of the side that changed it. What both sides
 added at the same place comes in the order of Git: ours, then theirs.
@@ -73,6 +77,8 @@ Only `resolve` and `MrgPackageMerge` see these:
 - both sides put a method, or a class, in two different places. This counts too
   when one side gave its name to a method that had another one;
 - one side moved a method, and the other removed it;
+- one side moved a method and gave it another selector, and the other removed it,
+  moved it to a third file, or gave it a third selector;
 - one side removed a class, and the other added a subclass or an extension of
   it;
 - one side removed a package, and the other changed it;
@@ -89,7 +95,7 @@ Only `resolve` and `MrgPackageMerge` see these:
 
 Git stops before the commit only when a file has a conflict. When the driver has
 none, the merge is committed and none of this is checked. To check it, stop the
-merge yourself: see [the page about Git](git.md).
+merge yourself, or look for warnings after it: see [the page about Git](git.md).
 
 ### When the tool does not follow
 
@@ -109,15 +115,53 @@ A file that is not understood is merged by lines, as Git does it:
   older merge;
 - a class to which each side gave another name.
 
+## What is only a warning
+
+Some merges have no conflict, and are wrong: each side is right alone, and the two
+together are not. `resolve`, `warn` and `MrgPackageMerge>>#warnings` name the two
+places:
+
+```text
+WARNING A/Bar.class.st:11: Bar>>#b calls #zork, and we removed Foo>>#zork from A/Foo.class.st
+```
+
+One side removed or renamed something, and the other added or changed a method that
+uses it. It can be:
+
+- a method;
+- a class, which the other side uses in a method, extends, or inherits from;
+- a variable of an instance or of a class.
+
+A warning changes no file. For `resolve`, a class that is missing for a subclass or
+an extension, and a variable, are conflicts, as above. So these two are only
+warnings when you look at a merge that is committed.
+
+There is a warning only for what the merge itself broke, and only when this is
+certain enough. There is none when:
+
+- the use was there on the side that removed the thing, or that side still uses it
+  somewhere. It was wrong before, or it is right for a reason that the tool does
+  not see;
+- somebody still has the method. For a message to `self`, `self class` or a class,
+  this is a class above, or a subclass. For a message to `super`, it is only a class
+  above. For any other message, it is any class of the project or of the Pharo image
+  that merges;
+- a class above is not in the project nor in the image that merges. For a message
+  to `self`, any class that has the method is then enough;
+- the class is in the image that merges, or a class above still has the variable;
+- a file is in conflict there, or cannot be read.
+
+So a call to a method with a common name, such as `value`, gives no warning. Neither
+does a symbol, as in `perform: #zork`.
+
 ## What nobody tells you
 
 The tool looks at the names inside a method, and not at what the program does. As
-with Git, these merges have no conflict, and may be wrong:
+with Git, these merges have no conflict and no warning, and may be wrong:
 
-- one side removes a method, and the other adds a call to it;
 - one side changes what a method does, and the other relies on how it was;
-- one side gives a method another selector and also changes it, or puts it in
-  another file, and the other removes it. The new method is kept.
+- one side gives a method another selector and also changes its body, and the
+  other removes it. The new method is kept.
 
 Run your tests after a merge.
 

@@ -8,93 +8,9 @@
 # the tool fails, they must be what Git makes without it.
 set -u
 
-home=$(cd "$(dirname "$0")/.." && pwd -P)
-tool=$home/bin/tonel-merge
-place=$(mktemp -d "${TMPDIR:-/tmp}/check-git.XXXXXX")
-place=$(cd "$place" && pwd -P)
-trap 'rm -rf "$place"' EXIT
-failures=0
-checks=0
-
-# No setting of the person who runs this counts.
-GIT_CONFIG_GLOBAL=$place/config
-GIT_CONFIG_SYSTEM=/dev/null
-GIT_EDITOR=true
-export GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_EDITOR
-git config --global user.name Test
-git config --global user.email test@example.org
-git config --global init.defaultBranch main
-git config --global merge.tonel.name 'Merge Pharo code by methods'
-git config --global merge.tonel.driver "'$tool' driver %O %A %B %L %P %S %X %Y"
+# shellcheck source=scripts/repositories.sh
+. "$(dirname "$0")/repositories.sh"
 cp "$GIT_CONFIG_GLOBAL" "$place/config.before"
-
-begin() {
-	name=$1
-	repository="$place/$(printf '%s' "$name" | tr ' ' '-')"
-	git init -q "$repository"
-	cd "$repository" || exit 1
-	echo '*.st merge=tonel' > .gitattributes
-}
-
-is() { # what, expected, actual
-	checks=$((checks + 1))
-	[ "$2" = "$3" ] && return
-	failures=$((failures + 1))
-	printf 'FAILED %s: %s\n--- expected\n%s\n--- actual\n%s\n' "$name" "$1" "$2" "$3"
-}
-
-has() { # what, part, whole
-	checks=$((checks + 1))
-	case $3 in *"$2"*) return ;; esac
-	failures=$((failures + 1))
-	printf 'FAILED %s: %s\n--- expected a part\n%s\n--- actual\n%s\n' "$name" "$1" "$2" "$3"
-}
-
-commit() {
-	git add -A
-	git commit -q -m "$1"
-}
-
-# class <name> <package> [<selector> <body>]...
-class() {
-	printf "Class {\n\t#name : '%s',\n\t#superclass : 'Object',\n\t#category : '%s',\n\t#package : '%s'\n}\n" "$1" "$2" "$2"
-	class_name=$1
-	protocol=all
-	shift 2
-	methods "$@"
-}
-
-extension() {
-	printf "Extension { #name : '%s' }\n" "$1"
-	class_name=$1
-	protocol="*$2"
-	shift 2
-	methods "$@"
-}
-
-methods() {
-	while [ $# -gt 0 ]; do
-		printf "\n{ #category : '%s' }\n%s >> %s [\n\n\t%s\n]\n" "$protocol" "$class_name" "$1" "$2"
-		shift 2
-	done
-}
-
-put() { # path, and the text comes from the input
-	mkdir -p "$(dirname "$1")"
-	cat > "$1"
-}
-
-# Two branches from one commit: `ours`, which is checked out, and `theirs`.
-branches() { # functions that write the files of the three versions
-	"$1"
-	commit base
-	git checkout -q -b theirs
-	"$3"
-	commit theirs
-	git checkout -q -b ours main
-	"$2"
-	commit ours
-}
 
 # --- The driver
 
@@ -212,13 +128,18 @@ as_git changed_base changed_ours changed_theirs
 has 'message' 'there is no image' "$(cat output)"
 unset TONEL_MERGE_IMAGE
 
+# The image that stays needs no temporary directory.
 begin 'no temporary directory'
+stay=${TONEL_MERGE_STAY-}
+TONEL_MERGE_STAY=0
+export TONEL_MERGE_STAY
 real_directory=${TMPDIR-}
 TMPDIR=$place/none
 export TMPDIR
 as_git changed_base changed_ours changed_theirs
 has 'message' 'cannot make a temporary directory' "$(cat output)"
 if [ -n "$real_directory" ]; then TMPDIR=$real_directory; else unset TMPDIR; fi
+if [ -n "$stay" ]; then TONEL_MERGE_STAY=$stay; else unset TONEL_MERGE_STAY; fi
 
 begin 'an image that crashes'
 printf '#!/bin/sh\necho broken >&2\nkill -SEGV $$\n' > "$place/crash"
@@ -405,8 +326,95 @@ commit base
 is 'status' 2 $?
 has 'message' 'Git is not in a merge' "$(cat output)"
 
+# One side renames a method and moves it to another file, and the other changes it.
+away_base() { class Foo A a '^ 1' old "$(long 1)" | put A/Foo.class.st; }
+away_ours() {
+	class Foo A a '^ 1' | put A/Foo.class.st
+	extension Foo B new "$(long 1)" | put B/Foo.extension.st
+}
+away_theirs() { class Foo A a '^ 1' old "$(long 2)" | put A/Foo.class.st; }
+
+begin 'resolve follows a method with another name in another file'
+branches away_base away_ours away_theirs
+git merge theirs > output 2>&1
+is 'status of the merge' 1 $?
+"$tool" resolve > output 2>&1
+is 'status' 0 $?
+is 'class' "$(class Foo A a '^ 1')" "$(cat A/Foo.class.st)"
+is 'extension' "$(extension Foo B new "$(long 2)")" "$(cat B/Foo.extension.st)"
+
+# --- Merges that are clean and wrong
+
+wrong_base() {
+	class Foo A a '^ self zork' zork '^ 1' | put A/Foo.class.st
+	class Bar A b '^ 1' | put A/Bar.class.st
+	class Baz A c '^ 1' | put A/Baz.class.st
+}
+wrong_ours() {
+	wrong_base
+	class Foo A a '^ 1' | put A/Foo.class.st
+}
+wrong_theirs() {
+	wrong_base
+	class Bar A b '^ Foo new zork' | put A/Bar.class.st
+}
+# The same, but another class has the method.
+right_theirs() {
+	wrong_theirs
+	class Baz A c '^ 1' zork '^ 2' | put A/Baz.class.st
+}
+expected='WARNING A/Bar.class.st:11: Bar>>#b calls #zork, and we removed Foo>>#zork from A/Foo.class.st'
+
+begin 'warn after a merge'
+branches wrong_base wrong_ours wrong_theirs
+git merge theirs > output 2>&1
+is 'status of the merge' 0 $?
+"$tool" warn > output 2>&1
+is 'status' 1 $?
+is 'message' "$expected" "$(cat output)"
+is 'line' '	^ Foo new zork' "$(sed -n 11p A/Bar.class.st)"
+rm output
+is 'work tree' '' "$(git status --porcelain)"
+mkdir -p D
+(cd D && "$tool" warn HEAD) > output 2>&1
+is 'status in a directory' 1 $?
+"$tool" warn ours~1 > output 2>&1
+is 'status without a merge' 2 $?
+has 'message without a merge' 'is not a merge of two sides' "$(cat output)"
+
+begin 'warn when all is right'
+branches wrong_base wrong_ours right_theirs
+git merge theirs > output 2>&1
+"$tool" warn > output 2>&1
+is 'status' 0 $?
+is 'message' 'tonel-merge: no warning' "$(cat output)"
+
+begin 'warn from a hook'
+branches wrong_base wrong_ours wrong_theirs
+mkdir -p .git/hooks
+cat > .git/hooks/post-merge <<-END
+	#!/bin/sh
+	git rev-parse -q --verify HEAD^2 > /dev/null || exit 0
+	exec '$tool' warn
+END
+chmod +x .git/hooks/post-merge
+git merge theirs > output 2>&1
+is 'status of the merge' 0 $?
+has 'message' "$expected" "$(cat output)"
+git checkout -q -b behind HEAD^1
+git merge ours > output 2>&1
+is 'status without a merge commit' 0 $?
+is 'no message' '' "$(grep tonel-merge: output)"
+
+begin 'resolve warns before the commit'
+branches wrong_base wrong_ours wrong_theirs
+git merge --no-commit theirs > output 2>&1
+"$tool" resolve > output 2>&1
+is 'status' 0 $?
+has 'message' "$expected" "$(cat output)"
+has 'result' 'no conflict is left' "$(cat output)"
+
 begin 'configuration'
 is 'configuration' "$(cat "$place/config.before")" "$(cat "$GIT_CONFIG_GLOBAL")"
 
-echo "$checks checks, $failures failures"
-[ "$failures" -eq 0 ]
+report

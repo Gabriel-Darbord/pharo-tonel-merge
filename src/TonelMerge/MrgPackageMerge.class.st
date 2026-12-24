@@ -38,7 +38,7 @@ Class {
 		'files',
 		'markers',
 		'apart',
-		'finder'
+		'unchanged'
 	],
 	#category : 'TonelMerge-Files',
 	#package : 'TonelMerge',
@@ -62,15 +62,12 @@ MrgPackageMerge class >> fromDirectories: baseDirectory ours: oursDirectory thei
 ]
 
 { #category : 'instance creation' }
-MrgPackageMerge class >> fromDirectories: baseDirectory ours: oursDirectory theirs: theirsDirectory unchanged: aBlock [
-	"The directories have only the files that a side changed. The block answers the text of the file that defines another class, from its name, or nil."
+MrgPackageMerge class >> versions: aTriple unchanged: unchangedFiles [
+	"The versions have only the files that a side changed. The others are in a `MrgUnchangedFiles`."
 
 	^ self new
-		  setFinder: aBlock;
-		  setVersions: (MrgTriple
-				   base: (MrgPackageFiles inDirectory: baseDirectory)
-				   ours: (MrgPackageFiles inDirectory: oursDirectory)
-				   theirs: (MrgPackageFiles inDirectory: theirsDirectory));
+		  setUnchanged: unchangedFiles;
+		  setVersions: aTriple;
 		  yourself
 ]
 
@@ -224,8 +221,7 @@ MrgPackageMerge >> hasConflicts [
 MrgPackageMerge >> initialize [
 
 	super initialize.
-	markers := MrgConflictMarkers new.
-	finder := [ :className | self unchangedTextOf: className ]
+	markers := MrgConflictMarkers new
 ]
 
 { #category : 'testing' }
@@ -301,15 +297,20 @@ MrgPackageMerge >> renamedPaths [
 ]
 
 { #category : 'initialization' }
-MrgPackageMerge >> setFinder: aBlock [
+MrgPackageMerge >> setUnchanged: unchangedFiles [
 
-	finder := aBlock
+	unchanged := unchangedFiles
 ]
 
 { #category : 'initialization' }
 MrgPackageMerge >> setVersions: aTriple [
+	"The files that no side changed are the ones of the versions, when nobody gave me others."
 
 	versions := aTriple.
+	unchanged ifNil: [
+			unchanged := MrgUnchangedFiles
+				             paths: (versions ours keys select: [ :path | self isUnchanged: path ])
+				             read: [ :path | versions ours at: path ] ].
 	self mergeFiles.
 	MrgMethodMoves followIn: files.
 	self checkFilesApart.
@@ -327,20 +328,10 @@ MrgPackageMerge >> textsAt: aPath [
 ]
 
 { #category : 'accessing' }
-MrgPackageMerge >> unchangedDefinitionOf: aName [
-	"The definition of a class or a trait whose file no side changed, or nil when I do not find it or cannot read it."
+MrgPackageMerge >> unchanged [
+	"The files that no side changed."
 
-	^ (finder value: aName) ifNotNil: [ :text |
-			  [ (MrgTonelFile readFrom: text) definition ]
-				  on: MrgTonelError
-				  do: [ :error | nil ] ]
-]
-
-{ #category : 'private' }
-MrgPackageMerge >> unchangedTextOf: aName [
-
-	^ (MrgPackageFiles pathOfClass: aName in: versions ours keys) ifNotNil: [ :path |
-		  (self isUnchanged: path) ifTrue: [ versions ours at: path ] ]
+	^ unchanged
 ]
 
 { #category : 'accessing' }
@@ -348,4 +339,11 @@ MrgPackageMerge >> versions [
 	"The three versions, each a dictionary from the path of a file to its text."
 
 	^ versions
+]
+
+{ #category : 'accessing' }
+MrgPackageMerge >> warnings [
+	"What is wrong in the merge without being a conflict, each a `MrgWarning`. It can change when somebody chooses for a conflict."
+
+	^ (MrgWarningFinder on: self) find
 ]

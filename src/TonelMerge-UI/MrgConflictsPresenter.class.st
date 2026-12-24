@@ -17,7 +17,8 @@ Class {
 	#instVars : [
 		'conflicts',
 		'table',
-		'detail'
+		'detail',
+		'whenChosen'
 	],
 	#category : 'TonelMerge-UI',
 	#package : 'TonelMerge-UI'
@@ -40,6 +41,13 @@ MrgConflictsPresenter >> detail [
 ]
 
 { #category : 'initialization' }
+MrgConflictsPresenter >> initialize [
+
+	whenChosen := [ ].
+	super initialize
+]
+
+{ #category : 'initialization' }
 MrgConflictsPresenter >> initializePresenters [
 
 	table := self newTable.
@@ -52,7 +60,9 @@ MrgConflictsPresenter >> initializePresenters [
 		items: conflicts;
 		whenSelectionChangedDo: [ :selection | detail item: (selection selectedItem ifNotNil: [ :each | each value ]) ].
 	detail := self instantiate: MrgConflictPresenter.
-	detail whenChosenDo: [ table refresh ]
+	detail whenChosenDo: [
+			table refresh.
+			whenChosen value ]
 ]
 
 { #category : 'accessing' }
@@ -80,4 +90,11 @@ MrgConflictsPresenter >> table [
 MrgConflictsPresenter >> updatePresenter [
 
 	conflicts ifNotEmpty: [ table selectFirst ]
+]
+
+{ #category : 'events' }
+MrgConflictsPresenter >> whenChosenDo: aBlock [
+	"Evaluate the block when somebody chooses for a conflict, or undoes it."
+
+	whenChosen := aBlock
 ]

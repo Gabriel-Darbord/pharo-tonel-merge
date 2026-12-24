@@ -8,6 +8,7 @@
 | `TonelMerge` | Reading a Tonel file into pieces, and merging the pieces, the files and the packages |
 | `TonelMerge-Git` | What `bin/tonel-merge` asks of the image |
 | `TonelMerge-UI` | The pane of the inspector |
+| `TonelMerge-Iceberg` | The merge of a branch in a repository of Iceberg, and its window |
 
 Each has a package of tests, with the same name and `-Tests`.
 
@@ -43,7 +44,28 @@ scripts/check-git.sh
 
 It makes repositories in a temporary directory, and does merges, rebases,
 cherry-picks and reverts in them. It also breaks the tool in several ways, and
-checks that the files are then as Git leaves them.
+checks that the files are then as Git leaves them. With `TONEL_MERGE_STAY=0` it
+checks the driver without an image that stays.
+
+```sh
+scripts/check-staying-image.sh
+```
+
+This one breaks the image that stays: it kills it in the middle of a file, removes
+its directory, stops a rebase, and so on. Each time, the files must be what the
+driver makes without such an image. Then it waits for all the images to end.
+
+On Windows, it leaves out what the system does not have: to pause a process, to stop
+a rebase with Ctrl-C, and to take away the right to write in a directory. The job
+for Windows runs all the other checks, and the tests of the packages.
+
+```sh
+scripts/check-iceberg.sh
+```
+
+This one merges branches in an image, with the window that Iceberg's menu opens.
+Then it asks Git for the parents of the commit, and for its files. A merge without a
+conflict must give the same tree as Git with the driver.
 
 **Real merges.** Two scripts do the merges of the history of a repository again,
 and write down what each merge had to do. The clone gets a few new Git objects,
@@ -75,6 +97,10 @@ It checks that:
 committed. `writeReportsIn:` writes a file for each difference. A difference is
 not a fault: people also change other things in a merge, and they sometimes lose
 a change. Someone has to look.
+
+**Real warnings.** After a merge of the history, `tonel-merge warn <merge commit>`
+says what is wrong in what people committed. The commits that come next show if a
+warning is right: people repair the call, or put the method back.
 
 These histories were done again completely:
 

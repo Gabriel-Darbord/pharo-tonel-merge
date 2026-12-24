@@ -139,43 +139,15 @@ MrgResolveCommand >> run [
 
 	actions := OrderedCollection new.
 	git := MrgPackageFiles inDirectory: directory / 'git'.
-	merge := MrgPackageMerge
-		         fromDirectories: directory / 'base'
-		         ours: directory / 'ours'
-		         theirs: directory / 'theirs'
-		         unchanged: [ :className | self unchangedTextOf: className ].
+	merge := self readMerge.
 	merge markers: self markers.
 	unchosen := merge contents.
 	(self optionAt: 'favor') ifNotNil: [ :side | merge chooseAll: side asSymbol ].
 	merge files do: [ :file | self place: file ].
-	self
-		write: (String streamContents: [ :stream |
-					 actions do: [ :action |
-							 stream
-								 << action;
-								 lf ] ])
-		in: directory / 'actions'.
-	^ 0
-]
-
-{ #category : 'private' }
-MrgResolveCommand >> textAt: aPath [
-	"What the work tree has, or nil."
-
-	| file |
-	file := self file: aPath in: (self fileAt: 'root').
-	^ file isFile ifTrue: [ self bytesOf: file ]
-]
-
-{ #category : 'private' }
-MrgResolveCommand >> unchangedTextOf: aClassName [
-	"The script lists all the Tonel files in `there`. Those that no side changed are in the work tree."
-
-	| list |
-	list := directory / 'there'.
-	list exists ifFalse: [ ^ nil ].
-	^ (MrgPackageFiles pathOfClass: aClassName in: (self bytesOf: list) lines) ifNotNil: [ :path |
-		  self textAt: path asByteArray utf8Decoded ]
+	self writeActions.
+	status := 0.
+	self warn.
+	^ status
 ]
 
 { #category : 'private' }
@@ -187,6 +159,17 @@ MrgResolveCommand >> wantedFilesOf: aFileMerge [
 	aFileMerge paths versions do: [ :path | (path isNil or: [ self isTaken: path ]) ifFalse: [ wanted at: path put: nil ] ].
 	wanted at: aFileMerge path put: aFileMerge contents.
 	^ wanted
+]
+
+{ #category : 'running' }
+MrgResolveCommand >> warn [
+	"The merge is done and written, so nothing here can stop it: not an error, and not the time limit. I do not know what somebody wrote in a file by hand."
+
+	| warnings |
+	warnings := [ merge warnings ]
+		            on: Error
+		            do: [ :error | ^ self say: 'The search for warnings failed: ' , error description ].
+	self sayWarnings: (warnings reject: [ :warning | actions includes: 'edited ' , warning path utf8Encoded asString ])
 ]
 
 { #category : 'private' }
@@ -202,4 +185,22 @@ MrgResolveCommand >> withoutLabels: aText [
 								   ifTrue: [ line first: 7 ]
 								   ifFalse: [ line ]);
 						  lf ] ]
+]
+
+{ #category : 'private' }
+MrgResolveCommand >> writeActions [
+	"When the file has its name, it is complete, and the script can use it whatever comes next."
+
+	| file new |
+	file := directory / 'actions'.
+	new := directory / 'actions.new'.
+	self
+		write: (String streamContents: [ :stream |
+					 actions do: [ :action |
+							 stream
+								 << action;
+								 lf ] ])
+		in: new.
+	file ensureDelete.
+	new moveTo: file
 ]
