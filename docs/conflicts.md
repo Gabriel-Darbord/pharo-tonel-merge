@@ -84,7 +84,8 @@ Only `resolve` and `MrgPackageMerge` see these:
 - one side gave a method another selector, and also put the old method in another
   file, and the other changed its source or its protocol. There is no conflict
   when all the method in the other file does is to call the new name with the same
-  arguments, as in `helpText ^ self description`: then it is another method.
+  arguments, as in `helpText ^ self description`: then it is another method. It can
+  also say first that it is deprecated.
 
 Git stops before the commit only when a file has a conflict. When the driver has
 none, the merge is committed and none of this is checked. To check it, stop the

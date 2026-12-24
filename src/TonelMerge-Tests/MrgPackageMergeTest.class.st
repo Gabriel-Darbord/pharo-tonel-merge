@@ -456,6 +456,31 @@ MrgPackageMergeTest >> testRenameMethodAndCopyItAsExtensionWithAnotherProtocol [
 ]
 
 { #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndDeprecateTheOldName [
+	"The deprecated method is often in a package of its own."
+
+	| old changed deprecation |
+	old := '^ ''Choose the file to open, then press the button.'''.
+	changed := '^ ''Choose a folder to open, then press the button.'''.
+	deprecation := 'self deprecated: ''Use description'' transformWith: ''`@a helpText'' -> ''`@a description''. '.
+	self
+		assertRenameOf: old
+		changedTo: changed
+		keeping: deprecation , '^ self description'
+		is: false.
+	self
+		assertRenameOf: old
+		changedTo: changed
+		keeping: deprecation , old
+		is: true.
+	self
+		assertRenameOf: old
+		changedTo: changed
+		keeping: 'self border. ^ self description'
+		is: true
+]
+
+{ #category : 'tests - methods' }
 MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
 	"They gave the method a new name, and the old name is now an extension that calls it. We changed the body."
 

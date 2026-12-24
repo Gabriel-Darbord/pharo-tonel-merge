@@ -113,6 +113,12 @@ MrgMethodCode >> is: aName boundAt: aNode [
 	^ false
 ]
 
+{ #category : 'private' }
+MrgMethodCode >> is: aNode sentToSelf: aSelector [
+
+	^ aNode isMessage and: [ aNode selector = aSelector and: [ aNode receiver isVariable and: [ aNode receiver name = 'self' ] ] ]
+]
+
 { #category : 'testing' }
 MrgMethodCode >> isBoundAround: aNode [
 	"Answer whether the place that defines the name does so twice, or is inside of another one that does."
@@ -126,6 +132,12 @@ MrgMethodCode >> isBoundAround: aNode [
 MrgMethodCode >> isDefinition: aNode [
 
 	^ (self definitionsIn: aNode parent) identityIncludes: aNode
+]
+
+{ #category : 'private' }
+MrgMethodCode >> isDeprecation: aNode [
+
+	^ aNode isMessage and: [ (aNode selector beginsWith: 'deprecated:') and: [ self is: aNode sentToSelf: aNode selector ] ]
 ]
 
 { #category : 'testing' }
@@ -157,17 +169,16 @@ MrgMethodCode >> namesOfVariablesThat: aBlock [
 
 { #category : 'testing' }
 MrgMethodCode >> onlyCalls: aSelector [
-	"Answer whether all I do is to send this message to self, with my own arguments."
+	"Answer whether all I do is to send this message to self, with my own arguments. I can also say before that I am deprecated."
 
-	| call |
-	self isReadable ifFalse: [ ^ false ].
-	ast body statements size = 1 ifFalse: [ ^ false ].
-	call := ast body statements first.
+	| statements call |
+	(self isReadable and: [ ast body statements isNotEmpty ]) ifFalse: [ ^ false ].
+	statements := ast body statements.
+	call := statements last.
 	call isReturn ifTrue: [ call := call value ].
-	(call isMessage and: [ call selector = aSelector and: [ call receiver isVariable and: [ call receiver name = 'self' ] ] ])
-		ifFalse: [ ^ false ].
-	^ (call arguments allSatisfy: [ :argument | argument isVariable ]) and: [
-		  (call arguments collect: [ :argument | argument name ] as: Array) = self argumentNames ]
+	^ (self is: call sentToSelf: aSelector) and: [
+			  (call arguments collect: [ :argument | argument formattedCode ] as: Array) = self argumentNames and: [
+				  statements allButLast allSatisfy: [ :each | self isDeprecation: each ] ] ]
 ]
 
 { #category : 'accessing' }
