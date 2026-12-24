@@ -168,8 +168,9 @@ has an image of its own.
 
 When something is wrong with the image that stays, the driver starts an image for
 this file alone. This is so when it was killed, when it does not answer, or when
-you cannot write in `local/`. The next file starts a new image that stays. When
-one cannot even start, the driver does not try again for ten minutes.
+you cannot write in `local/`. The next file starts a new image that stays. An
+image that is not ready after ten seconds is stopped. When one cannot even start,
+the driver does not try again for ten minutes.
 
 `TONEL_MERGE_STAY=0` is the way without it: one image for each file.
 

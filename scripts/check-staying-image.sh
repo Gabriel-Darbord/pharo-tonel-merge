@@ -23,10 +23,20 @@ cp "$(dirname "$image")"/*.sources "$place/" 2> /dev/null
 TONEL_MERGE_VM=$vm
 TONEL_MERGE_IMAGE=$place/copy.image
 export TONEL_MERGE_VM TONEL_MERGE_IMAGE
-key=$(printf '%s\n%s' "$TONEL_MERGE_VM" "$TONEL_MERGE_IMAGE" | cksum)
-server=$home/local/server-${key%% *}
+server_of() { # program
+	key=$(printf '%s\n%s' "$1" "$TONEL_MERGE_IMAGE" | cksum)
+	echo "$home/local/server-${key%% *}"
+}
+server=$(server_of "$TONEL_MERGE_VM")
 : > "$place/processes"
-trap 'chmod 755 "$server" 2> /dev/null; rm -rf "$place" "$server"' EXIT
+clean() {
+	chmod 755 "$server" 2> /dev/null
+	for program in half hangs hangs-to-stay child-hangs; do
+		rm -rf "$(server_of "$place/$program")"
+	done
+	rm -rf "$place" "$server"
+}
+trap clean EXIT
 
 now() {
 	date +%s
@@ -229,8 +239,9 @@ start=$(now)
 git merge --no-commit theirs > "$place/output" 2>&1
 as_expected $?
 is 'time' yes "$([ $(($(now) - start)) -lt 30 ] && echo yes)"
-kill -CONT "$stopped"
-is 'it ends when it can' yes "$(waits_for 40 is_gone "$stopped" && echo yes)"
+# Where the driver could not kill it, it goes on now.
+kill -CONT "$stopped" 2> /dev/null
+is 'it ends' yes "$(waits_for 40 is_gone "$stopped" && echo yes)"
 
 # The clock went on while the image did not run.
 again 'the computer slept'
@@ -289,6 +300,56 @@ chmod +x "$place/half"
 TONEL_MERGE_VM=$place/half git merge --no-commit theirs > "$place/output" 2>&1
 as_expected $?
 is 'it is tried once' 1 "$(grep -c '' "$place/tried")"
+
+# The program never comes to the work of the image: first only for the image that stays,
+# and then always.
+cat > "$place/hangs" <<-END
+	#!/bin/sh
+	echo \$\$ >> '$place/hanging'
+	exec sleep 3600
+END
+cat > "$place/hangs-to-stay" <<-END
+	#!/bin/sh
+	case "\$*" in *stayIn*) exec '$place/hangs' ;; esac
+	exec '$vm' "\$@"
+END
+# As the script of get.pharo.org: the image is a child of it.
+cat > "$place/child-hangs" <<-END
+	#!/bin/sh
+	case "\$*" in *stayIn*) '$place/hangs'; exit ;; esac
+	exec '$vm' "\$@"
+END
+chmod +x "$place/hangs" "$place/hangs-to-stay" "$place/child-hangs"
+none_hangs() {
+	while read -r process; do
+		is_gone "$process" || return 1
+	done < "$place/hanging"
+}
+for program in hangs-to-stay child-hangs; do
+	# Without this program, the children of a process are not known.
+	[ $program = hangs-to-stay ] || command -v pgrep > /dev/null || continue
+	again "an image that hangs when it starts, $program"
+	: > "$place/hanging"
+	start=$(now)
+	TONEL_MERGE_VM=$place/$program git merge --no-commit theirs > "$place/output" 2>&1
+	as_expected $?
+	is 'time' yes "$([ $(($(now) - start)) -lt 40 ] && echo yes)"
+	is 'it is tried once' 1 "$(grep -c '' "$place/hanging")"
+	is 'it is killed' yes "$(waits_for 5 none_hangs && echo yes)"
+done
+again 'an image that always hangs'
+: > "$place/hanging"
+start=$(now)
+(
+	TONEL_MERGE_VM=$place/hangs
+	TONEL_MERGE_TIMEOUT=2
+	export TONEL_MERGE_VM TONEL_MERGE_TIMEOUT
+	drive "$place/drive-3" '^ 1'
+)
+# Ten seconds for the image to start, two for the merge, and some for a slow computer.
+is 'time' yes "$([ $(($(now) - start)) -lt 20 ] && echo yes)"
+is 'merged as text' yes "$(grep -q 'is merged as text' "$place/drive-3/messages" && echo yes)"
+is 'both are killed' '2 yes' "$(grep -c '' "$place/hanging") $(waits_for 5 none_hangs && echo yes)"
 
 again 'two merges at once'
 restart

@@ -46,6 +46,8 @@ esac
 settings=$home/local/settings
 limit=${TONEL_MERGE_TIMEOUT:-30}
 stay=${TONEL_MERGE_STAY:-60}
+# The seconds that an image has to start.
+start_limit=10
 work=
 
 say() {
@@ -111,10 +113,10 @@ run_image() {
 	running=$!
 	# The image has its own time limit. This one is for an image that does not start.
 	(
-		sleep $((limit + 10)) &
+		sleep $((limit + start_limit)) &
 		trap 'kill $! 2> /dev/null; exit' TERM
 		wait $!
-		kill -9 "$running"
+		kill_image "$running"
 	) > /dev/null 2>&1 &
 	guard=$!
 	wait "$running" 2> /dev/null
@@ -127,6 +129,14 @@ run_image() {
 		head -n 5 "$work/errors" >&2
 	fi
 	return "$image_status"
+}
+
+# The program can be a script that starts the image, as the one of get.pharo.org.
+kill_image() { # process
+	for child in $(pgrep -P "$1" 2> /dev/null); do
+		kill_image "$child"
+	done
+	kill -9 "$1" 2> /dev/null
 }
 
 # --- An image that stays ----------------------------------------------------
@@ -157,8 +167,14 @@ ask_server() { # a function that prints the options
 		start_server && send_request "$1" || return 1
 	fi
 	wait_for_answer && return
-	# The image sees that its directory is no longer there, and ends. Windows does not
-	# delete a file that the image has open: the other ones are enough.
+	# The time to start is used. The image for this file alone has no more than the rest.
+	[ -z "$started" ] || [ ! -e "$box/late" ] || start_limit=0
+	# The process can have ended, and another program can have its number now.
+	case $(ps -ww -o args= -p "$pid" 2> /dev/null) in
+		*"$box"*) kill_image "$pid" ;;
+	esac
+	# An image that we did not kill sees that its directory is no longer there, and ends.
+	# Windows does not delete a file that the image has open: the other ones are enough.
 	rm -rf "$box" 2> /dev/null
 	# One that does not even start would make each file slower.
 	[ -z "$started" ] || create "$server/broken"
@@ -194,8 +210,24 @@ start_server() {
 		"$vm" --headless "$image" --no-default-preferences \
 			perform MrgCommandServer stayIn:idle: "$box" "$stay" &
 		printf '%s\n' "$!" > "$box/pid"
+		watch_start "$!" &
 	) < /dev/null > /dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
 	read -r pid < "$box/pid" && printf '%s\n' "$box" > "$server/current"
+}
+
+# An image ends by itself only when it runs its loop. So one that does not come to it is
+# killed here, also when the driver is no longer there.
+watch_start() { # process
+	seconds=0
+	while [ ! -e "$box/ready" ] && kill -0 "$1"; do
+		if [ $seconds -ge $start_limit ]; then
+			create "$box/late"
+			kill_image "$1"
+			return
+		fi
+		sleep 1
+		seconds=$((seconds + 1))
+	done
 }
 
 remove_dead_servers() {
