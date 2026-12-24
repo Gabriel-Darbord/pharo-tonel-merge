@@ -1,0 +1,458 @@
+"
+I test what can only be seen with all the files of a package. My helpers write a file from its kind, its class and its methods.
+"
+Class {
+	#name : 'MrgPackageMergeTest',
+	#superclass : 'TestCase',
+	#category : 'TonelMerge-Tests-Tests',
+	#package : 'TonelMerge-Tests',
+	#tag : 'Tests'
+}
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> assertConflict: base with: ours and: theirs in: paths [
+	"The paths of the files that have a conflict."
+
+	{
+		(self merge: base with: ours and: theirs).
+		(self merge: base with: theirs and: ours) } do: [ :merge |
+		self assert: (merge files select: [ :file | file hasConflicts ] thenCollect: [ :file | file path ]) equals: paths ]
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> assertMerge: base with: ours and: theirs gives: expected [
+	"The result is the same when the sides change places."
+
+	{
+		(self merge: base with: ours and: theirs).
+		(self merge: base with: theirs and: ours) } do: [ :merge |
+			self assertEmpty: merge conflicts.
+			self assert: merge contents equals: expected asDictionary ]
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> class: aName in: aPackage methods: associations [
+
+	^ self
+		  class: aName
+		  superclass: 'Object'
+		  in: aPackage
+		  methods: associations
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> class: aName superclass: superclassName in: aPackage methods: associations [
+
+	^ ('Class {<l><t>#name : ''<1s>'',<l><t>#superclass : ''<2s>'',<l><t>#category : ''<3s>'',<l><t>#package : ''<3s>''<l>}<l>'
+		   expandMacrosWith: aName
+		   with: superclassName
+		   with: aPackage) , (self methods: associations of: aName protocol: 'all')
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> extensionOf: aName in: aPackage methods: associations [
+
+	^ ('Extension { #name : ''<1s>'' }<l>' expandMacrosWith: aName) , (self methods: associations of: aName protocol: '*' , aPackage)
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> longMethods [
+	"Enough code to know a class again under another name."
+
+	^ {
+		  ('area' -> '^ self width * self height + self border').
+		  ('ratio' -> '^ self width / self height') }
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> merge: base with: ours and: theirs [
+	"Each a list of path -> text."
+
+	^ MrgPackageMerge base: base asDictionary ours: ours asDictionary theirs: theirs asDictionary
+]
+
+{ #category : 'helpers' }
+MrgPackageMergeTest >> methods: associations of: aName protocol: aProtocol [
+
+	^ String streamContents: [ :stream |
+			  associations do: [ :each |
+					  stream << ('<l>{ #category : ''<1s>'' }<l><2s> %>%> <3s> [<l><t><4s><l>]<l>'
+						   expandMacrosWith: aProtocol
+						   with: aName
+						   with: each key
+						   with: each value) ] ]
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testAddClassInTwoPackages [
+
+	self
+		assertConflict: {  }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		and: { ('B/Foo.class.st' -> (self class: 'Foo' in: 'B' methods: {  })) }
+		in: #( 'A/Foo.class.st' 'B/Foo.class.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testAddMethodAsExtensionAndInClass [
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		with: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		in: #( 'A/Foo.class.st' 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testAddTheSameClassWithoutMethods [
+
+	| files |
+	files := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }.
+	self
+		assertMerge: {  }
+		with: files
+		and: files
+		gives: files
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testExtensionBecomesMethodAndChanges [
+	"The file of the extensions is empty then, and goes away."
+
+	self
+		assertMerge: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 1') })) }
+		gives: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testMethodBecomesExtensionAndChanges [
+
+	self
+		assertMerge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		with: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }
+		gives: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 1') })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testMoveAndChangeTheSameLine [
+	"There is one conflict, in the new file."
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		with: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 2') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testMoveClassToAnotherPackageAndChange [
+
+	self
+		assertMerge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		with: { ('B/Foo.class.st' -> (self class: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {
+					  ('m' -> '^ 1').
+					  ('n' -> '^ 2') })) }
+		gives: { ('B/Foo.class.st' -> (self class: 'Foo' in: 'B' methods: {
+					  ('m' -> '^ 1').
+					  ('n' -> '^ 2') })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testMoveToTwoPackages [
+
+	| base ours theirs merge |
+	base := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }.
+	ours := {
+		        ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+		        ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }.
+	theirs := {
+		          ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+		          ('C/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'C' methods: { ('m' -> '^ 0') })) }.
+	self
+		assertConflict: base
+		with: ours
+		and: theirs
+		in: #( 'B/Foo.extension.st' 'C/Foo.extension.st' ).
+	merge := self merge: base with: ours and: theirs.
+	merge chooseAll: #theirs.
+	self assert: merge contents equals: theirs asDictionary
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testMoveWhatTheOtherRemoved [
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		with: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testMovedMethodIsReported [
+
+	| merge |
+	merge := self
+		         merge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		         with: {
+				         ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				         ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		         and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }.
+	self assert: (merge merged collect: [ :each | (merge fileOf: each) path -> each reason ]) equals: {
+			('A/Foo.class.st' -> 'its change is in B/Foo.extension.st').
+			('B/Foo.extension.st' -> 'one side changed it in A/Foo.class.st, the other moved it here') }
+]
+
+{ #category : 'tests - packages' }
+MrgPackageMergeTest >> testPackageOfThisImage [
+
+	| files changed merge |
+	files := MrgPackageFiles ofPackageNamed: 'TextMerge'.
+	self assert: (files includesKey: 'TextMerge/package.st').
+	changed := files copy.
+	changed at: 'TextMerge/MrgPatchError.class.st' put: (files at: 'TextMerge/MrgPatchError.class.st') , String lf.
+	merge := MrgPackageMerge base: files ours: files theirs: changed.
+	self assert: merge files size equals: 1.
+	self assert: merge contents equals: changed
+]
+
+{ #category : 'tests - packages' }
+MrgPackageMergeTest >> testReadDirectories [
+
+	| root text |
+	root := FileSystem memory root.
+	text := self class: 'Foo' in: 'A' methods: {  }.
+	(root / 'one' / 'src' / 'A') ensureCreateDirectory.
+	root / 'one' / 'src' / 'A' / 'Foo.class.st' writeStreamDo: [ :stream | stream nextPutAll: text ].
+	root / 'one' / 'src' / 'A' / 'readme.txt' writeStreamDo: [ :stream | stream nextPutAll: 'no' ].
+	self
+		assert: (MrgPackageMerge fromDirectories: root / 'none' ours: root / 'one' theirs: root / 'none') contents
+		equals: { ('src/A/Foo.class.st' -> text) } asDictionary
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRemoveClassAndChangeIt [
+
+	| base theirs merge |
+	base := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }.
+	theirs := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }.
+	self
+		assertConflict: base
+		with: {  }
+		and: theirs
+		in: #( 'A/Foo.class.st' ).
+	merge := self merge: base with: {  } and: theirs.
+	self assert: merge contents equals: theirs asDictionary.
+	merge chooseAll: #ours.
+	self assertEmpty: merge contents
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRemoveClassThatTheOtherExtends [
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		with: {  }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRemoveExtensionsAndChangeOne [
+
+	self
+		assertConflict: { ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: {
+					  ('m' -> '^ 0').
+					  ('n' -> '^ 0') })) }
+		with: {  }
+		and: { ('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: {
+					  ('m' -> '^ 1').
+					  ('n' -> '^ 0') })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - packages' }
+MrgPackageMergeTest >> testRemovePackageWhereTheOtherAdds [
+
+	| packageFile |
+	packageFile := 'A/package.st' -> 'Package { #name : ''A'' }<l>' expandMacros.
+	self
+		assertConflict: {
+				packageFile.
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		with: {  }
+		and: {
+				packageFile.
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('A/New.class.st' -> (self class: 'New' in: 'A' methods: {  })) }
+		in: #( 'A/package.st' )
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameClassAndChange [
+
+	self
+		assertMerge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)) }
+		with: { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods , { ('z' -> '^ 1') })) }
+		gives: { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods , { ('z' -> '^ 1') })) }
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameClassInTwoWays [
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)) }
+		with: { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)) }
+		and: { ('A/Zork.class.st' -> (self class: 'Zork' in: 'A' methods: self longMethods)) }
+		in: #( 'A/Bar.class.st' 'A/Zork.class.st' )
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameClassThatTheOtherInheritsFrom [
+
+	| merge base ours theirs |
+	base := { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)) }.
+	ours := { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)) }.
+	theirs := {
+		          ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)).
+		          ('A/Sub.class.st' -> (self
+			            class: 'Sub'
+			            superclass: 'Foo'
+			            in: 'A'
+			            methods: {  })) }.
+	self
+		assertConflict: base
+		with: ours
+		and: theirs
+		in: #( 'A/Sub.class.st' ).
+	merge := self merge: base with: ours and: theirs.
+	self assert: merge conflicts first reason equals: 'needs the class Foo, which we removed or renamed'
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameClassWithItsExtensions [
+
+	self
+		assertMerge: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 0') })) }
+		with: {
+				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)).
+				('B/Bar.extension.st' -> (self extensionOf: 'Bar' in: 'B' methods: { ('m' -> '^ 0') })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('m' -> '^ 1') })) }
+		gives: {
+				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)).
+				('B/Bar.extension.st' -> (self extensionOf: 'Bar' in: 'B' methods: { ('m' -> '^ 1') })) }
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameClassWithTheNameOfAnother [
+	"The other side has another class with the new name."
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods)) }
+		with: { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: self longMethods)) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: self longMethods , { ('z' -> '^ 1') })).
+				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: { ('area' -> '^ 0') })) }
+		in: #( 'A/Bar.class.st' 'A/Foo.class.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
+	"They gave the method a new name, and the old name is now an extension that calls it. We changed the body."
+
+	| old changed |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	changed := old copyReplaceAll: 'border' with: 'padding'.
+	self
+		assertMerge: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> '^ self surface') })) }
+		gives: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> changed) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> '^ self surface') })) }
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testRenameSmallClassIsNotSeen [
+
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') })) }
+		with: { ('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: { ('m' -> '^ 0') })) }
+		and: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('m' -> '^ 1') })) }
+		in: #( 'A/Foo.class.st' )
+]
+
+{ #category : 'tests - classes' }
+MrgPackageMergeTest >> testSuperclassInAFileThatIsNotUnderstood [
+	"We have the superclass, in a file with a method twice. They added a subclass."
+
+	| foo |
+	foo := self class: 'Foo' in: 'A' methods: { ('m' -> '^ 0') }.
+	self
+		assertMerge: { ('A/Foo.class.st' -> foo) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {
+					  ('m' -> '^ 0').
+					  ('m' -> '^ 0') })) }
+		and: {
+				('A/Foo.class.st' -> foo).
+				('A/Sub.class.st' -> (self
+					  class: 'Sub'
+					  superclass: 'Foo'
+					  in: 'A'
+					  methods: {  })) }
+		gives: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {
+						  ('m' -> '^ 0').
+						  ('m' -> '^ 0') })).
+				('A/Sub.class.st' -> (self
+					  class: 'Sub'
+					  superclass: 'Foo'
+					  in: 'A'
+					  methods: {  })) }
+]
+
+{ #category : 'tests - packages' }
+MrgPackageMergeTest >> testUnchangedFilesAreKept [
+
+	| other |
+	other := 'A/Other.class.st' -> 'whatever it is'.
+	self
+		assertMerge: { other }
+		with: {
+				other.
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })) }
+		and: {
+				other.
+				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: {  })) }
+		gives: {
+				other.
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: {  })).
+				('A/Bar.class.st' -> (self class: 'Bar' in: 'A' methods: {  })) }
+]

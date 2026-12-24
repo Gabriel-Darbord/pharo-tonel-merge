@@ -21,6 +21,18 @@ Class {
 	#tag : 'Reading'
 }
 
+{ #category : 'testing' }
+MrgTonelDefinition >> isClassOrTrait [
+
+	^ kind = 'Class' or: [ kind = 'Trait' ]
+]
+
+{ #category : 'testing' }
+MrgTonelDefinition >> isExtension [
+
+	^ kind = 'Extension'
+]
+
 { #category : 'accessing' }
 MrgTonelDefinition >> kind [
 
@@ -37,6 +49,14 @@ MrgTonelDefinition >> mapping [
 MrgTonelDefinition >> name [
 
 	^ mapping plainAt: 'name'
+]
+
+{ #category : 'accessing' }
+MrgTonelDefinition >> neededNames [
+	"The names of the classes and traits that must be there before me."
+
+	^ #( 'superclass' 'traits' 'classTraits' ) flatCollect: [ :key |
+		  (mapping plainAt: key) ifNil: [ #(  ) ] ifNotNil: [ :text | text asString substrings: ' +-{}().,@' ] ]
 ]
 
 { #category : 'testing' }

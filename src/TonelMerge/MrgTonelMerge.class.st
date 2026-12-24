@@ -246,6 +246,13 @@ MrgTonelMerge >> mergesOfMethods: tables [
 	^ merges
 ]
 
+{ #category : 'merging' }
+MrgTonelMerge >> methodAt: aKey [
+	"The merge of the method that has this side and selector, or nil."
+
+	^ pieces detect: [ :piece | piece isMethod and: [ piece key = aKey ] ] ifNone: [ nil ]
+]
+
 { #category : 'accessing' }
 MrgTonelMerge >> methods [
 
@@ -315,6 +322,13 @@ MrgTonelMerge >> rename: aMerge to: aMethod in: merges [
 	aMerge
 		mergedInto: nil;
 		becomeMerged: 'its change is in ' , aMethod label , ', the new name of the method'
+]
+
+{ #category : 'merging' }
+MrgTonelMerge >> replace: aPiece with: anotherPiece [
+	"Somebody who sees the other files has a better merge of the piece."
+
+	pieces at: (pieces identityIndexOf: aPiece) put: anotherPiece
 ]
 
 { #category : 'initialization' }

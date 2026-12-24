@@ -16,41 +16,11 @@ merge choose: #theirs.
 "
 Class {
 	#name : 'MrgPieceMerge',
-	#superclass : 'Object',
-	#instVars : [
-		'versions',
-		'outcome',
-		'result',
-		'reason',
-		'choice'
-	],
+	#superclass : 'MrgMergeItem',
 	#category : 'TonelMerge-Merging',
 	#package : 'TonelMerge',
 	#tag : 'Merging'
 }
-
-{ #category : 'instance creation' }
-MrgPieceMerge class >> versions: aTriple [
-
-	^ self new setVersions: aTriple
-]
-
-{ #category : 'initialization' }
-MrgPieceMerge >> becomeConflict: aString [
-	"Somebody who sees more than me found that my result is wrong."
-
-	outcome := #conflict.
-	reason := aString.
-	result := nil
-]
-
-{ #category : 'merging' }
-MrgPieceMerge >> becomeMerged: aString [
-	"Somebody who sees more than me knows that my result comes from both sides."
-
-	outcome := #merged.
-	reason := aString
-]
 
 { #category : 'initialization' }
 MrgPieceMerge >> bothWrote [
@@ -61,27 +31,6 @@ MrgPieceMerge >> bothWrote [
 	^ texts ours ~= texts base and: [ texts theirs ~= texts base ]
 ]
 
-{ #category : 'private' }
-MrgPieceMerge >> checkIsConflict [
-
-	outcome = #conflict ifFalse: [ Error signal: self label , ' is not a conflict' ]
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> choice [
-	"What was chosen for the conflict: a side, #text, or nil."
-
-	^ choice
-]
-
-{ #category : 'choosing' }
-MrgPieceMerge >> choose: aSide [
-
-	self checkIsConflict.
-	result := self pieceOf: aSide.
-	choice := aSide
-]
-
 { #category : 'choosing' }
 MrgPieceMerge >> chooseText: aString [
 	"The string is the text of the piece, as it is in the file. An empty text removes the piece."
@@ -89,15 +38,6 @@ MrgPieceMerge >> chooseText: aString [
 	self checkIsConflict.
 	result := aString trimBoth ifEmpty: [ nil ] ifNotEmpty: [ self readPiece: aString ].
 	choice := #text
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> conflictCountWith: markers [
-	"How many times I write the markers."
-
-	^ self isConflict
-		  ifTrue: [ 1 ]
-		  ifFalse: [ 0 ]
 ]
 
 { #category : 'private' }
@@ -116,36 +56,9 @@ MrgPieceMerge >> contentsWith: markers lineEnd: lineEnd [
 ]
 
 { #category : 'testing' }
-MrgPieceMerge >> isConflict [
-	"Answer whether somebody must still choose."
+MrgPieceMerge >> isSame: aPiece as: anotherPiece [
 
-	^ outcome = #conflict and: [ choice isNil ]
-]
-
-{ #category : 'testing' }
-MrgPieceMerge >> isDefinition [
-
-	^ false
-]
-
-{ #category : 'testing' }
-MrgPieceMerge >> isMerged [
-	"Answer whether my result comes from both sides."
-
-	^ outcome = #merged
-]
-
-{ #category : 'testing' }
-MrgPieceMerge >> isMethod [
-
-	^ false
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> label [
-	"What I merge, for a person."
-
-	self subclassResponsibility
+	^ aPiece sameAs: anotherPiece
 ]
 
 { #category : 'initialization' }
@@ -162,76 +75,16 @@ MrgPieceMerge >> mergeForm [
 		          yourself
 ]
 
-{ #category : 'initialization' }
-MrgPieceMerge >> mergeInside [
-	"Both sides changed the piece. Send mergedInto: when that is no conflict."
-
-	self subclassResponsibility
-]
-
-{ #category : 'initialization' }
-MrgPieceMerge >> mergedInto: aPiece [
-
-	outcome := #merged.
-	reason := nil.
-	result := aPiece
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> outcome [
-
-	^ outcome
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> pieceOf: aSide [
-	"The piece to keep when this side is chosen. It has what could be merged, too."
-
-	^ versions side: aSide
-]
-
-{ #category : 'printing' }
-MrgPieceMerge >> printOn: aStream [
-
-	super printOn: aStream.
-	aStream
-		nextPut: $(;
-		nextPutAll: self label;
-		space;
-		nextPutAll: outcome;
-		nextPut: $)
-]
-
 { #category : 'private' }
 MrgPieceMerge >> readPiece: aString [
 
 	self subclassResponsibility
 ]
 
-{ #category : 'accessing' }
-MrgPieceMerge >> reason [
-	"Why this is a conflict, or what else than lines was merged, for a person. It can be nil."
-
-	^ reason
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> result [
-	"The merged piece. It is nil when the piece is removed, and in a conflict nobody has chosen for."
-
-	^ result
-]
-
 { #category : 'initialization' }
 MrgPieceMerge >> setVersions: aTriple [
 
-	versions := aTriple.
-	outcome := versions outcomeWith: [ :one :other | one sameAs: other ].
-	outcome = #conflict
-		ifTrue: [
-				reason := self usualReason.
-				self mergeInside ]
-		ifFalse: [ result := versions chosenFor: outcome ].
+	super setVersions: aTriple.
 	(result isNotNil and: [ versions isComplete ]) ifTrue: [ self mergeForm ]
 ]
 
@@ -242,27 +95,10 @@ MrgPieceMerge >> textOf: aSide [
 	^ (self pieceOf: aSide) ifNil: [ '' ] ifNotNil: [ :piece | piece lines ]
 ]
 
-{ #category : 'choosing' }
-MrgPieceMerge >> undoChoice [
+{ #category : 'merging' }
+MrgPieceMerge >> versionToKeep [
 
-	self checkIsConflict.
-	result := nil.
-	choice := nil
-]
-
-{ #category : 'private' }
-MrgPieceMerge >> usualReason [
-
-	versions base ifNil: [ ^ 'added on both sides' ].
-	versions ours ifNil: [ ^ 'removed by us, changed by them' ].
-	versions theirs ifNil: [ ^ 'changed by us, removed by them' ].
-	^ 'changed on both sides'
-]
-
-{ #category : 'accessing' }
-MrgPieceMerge >> versions [
-
-	^ versions
+	^ versions chosenFor: outcome
 ]
 
 { #category : 'writing' }
