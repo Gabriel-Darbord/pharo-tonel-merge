@@ -89,6 +89,12 @@ MrgMethodCode >> hasSyntaxError [
 	^ ast allNotices anySatisfy: [ :notice | notice isWarning not and: [ (unreachable identityIncludes: notice node) not ] ]
 ]
 
+{ #category : 'testing' }
+MrgMethodCode >> hasUnreachableCode [
+
+	^ self unreachableStatements isNotEmpty
+]
+
 { #category : 'accessing' }
 MrgMethodCode >> hidingNames [
 
@@ -131,13 +137,13 @@ MrgMethodCode >> isReadable [
 { #category : 'testing' }
 MrgMethodCode >> isSafeMergeOf: ours with: theirs [
 
-	(self isReadable and: [ ours isReadable and: [ theirs isReadable ] ]) ifFalse: [ ^ false ].
-	(self unreachableStatements isEmpty or: [ ours unreachableStatements notEmpty or: [ theirs unreachableStatements notEmpty ] ])
-		ifFalse: [ ^ false ].
-	^ self selector = ours selector and: [
-			  (self freeNames allSatisfy: [ :name | (ours freeNames includes: name) or: [ theirs freeNames includes: name ] ]) and: [
-					  (self hidingNames allSatisfy: [ :name | (ours hidingNames includes: name) or: [ theirs hidingNames includes: name ] ])
-						  and: [ self boundNames noneSatisfy: [ :name | (ours usesFree: name) or: [ theirs usesFree: name ] ] ] ] ]
+	| sides |
+	sides := {
+		         ours.
+		         theirs }.
+	(self isReadable and: [ sides allSatisfy: [ :side | side isReadable ] ]) ifFalse: [ ^ false ].
+	(self selector = ours selector and: [ self usesNamesAs: sides ]) ifFalse: [ ^ false ].
+	^ self hasUnreachableCode not or: [ sides anySatisfy: [ :side | side hasUnreachableCode ] ]
 ]
 
 { #category : 'private' }
@@ -181,4 +187,13 @@ MrgMethodCode >> usesFree: aName [
 	"Answer whether the name is only free: one side means something outside of the method by it."
 
 	^ (self freeNames includes: aName) and: [ (self boundNames includes: aName) not ]
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> usesNamesAs: sides [
+	"Answer whether each name is free, bound or hiding as it is in one of the sides, and no name that is only free in a side is bound now."
+
+	^ (self freeNames allSatisfy: [ :name | sides anySatisfy: [ :side | side freeNames includes: name ] ]) and: [
+			  (self hidingNames allSatisfy: [ :name | sides anySatisfy: [ :side | side hidingNames includes: name ] ]) and: [
+				  self boundNames noneSatisfy: [ :name | sides anySatisfy: [ :side | side usesFree: name ] ] ] ]
 ]

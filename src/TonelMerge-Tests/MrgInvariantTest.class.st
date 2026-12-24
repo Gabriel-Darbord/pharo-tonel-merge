@@ -97,6 +97,13 @@ MrgInvariantTest >> classes [
 		  Announcer }
 ]
 
+{ #category : 'accessing' }
+MrgInvariantTest >> defaultTimeLimit [
+	"Each class is written, merged and read again several times."
+
+	^ 5 minutes
+]
+
 { #category : 'tests' }
 MrgInvariantTest >> testRandomEdits [
 
