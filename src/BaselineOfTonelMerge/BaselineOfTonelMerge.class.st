@@ -11,7 +11,8 @@ Metacello new
 My groups are:
 
 - `Text`: the diff, the merge and the patches of text, without anything about Tonel.
-- `default`: `Text` and the merge of Tonel files.
+- `Git`: `Text`, the merge of Tonel files, and what the script `bin/tonel-merge` asks of the image.
+- `default`: all but the tests.
 - `Tests`: the tests, with what they load.
 "
 Class {
@@ -29,10 +30,13 @@ BaselineOfTonelMerge >> baseline: spec [
 			spec
 				package: 'TextMerge';
 				package: 'TonelMerge' with: [ spec requires: 'TextMerge' ];
+				package: 'TonelMerge-Git' with: [ spec requires: 'TonelMerge' ];
 				package: 'TextMerge-Tests' with: [ spec requires: 'TextMerge' ];
-				package: 'TonelMerge-Tests' with: [ spec requires: #( 'TonelMerge' 'TextMerge-Tests' ) ].
+				package: 'TonelMerge-Tests' with: [ spec requires: #( 'TonelMerge' 'TextMerge-Tests' ) ];
+				package: 'TonelMerge-Git-Tests' with: [ spec requires: #( 'TonelMerge-Git' 'TonelMerge-Tests' ) ].
 			spec
 				group: 'Text' with: #( 'TextMerge' );
-				group: 'default' with: #( 'Text' 'TonelMerge' );
-				group: 'Tests' with: #( 'default' 'TextMerge-Tests' 'TonelMerge-Tests' ) ]
+				group: 'Git' with: #( 'Text' 'TonelMerge' 'TonelMerge-Git' );
+				group: 'default' with: #( 'Git' );
+				group: 'Tests' with: #( 'default' 'TextMerge-Tests' 'TonelMerge-Tests' 'TonelMerge-Git-Tests' ) ]
 ]
