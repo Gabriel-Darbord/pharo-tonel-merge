@@ -297,6 +297,37 @@ is 'status' 1 $?
 has 'message' 'Bar>>#m uses the variable x, which the other side removed' "$(cat output)"
 is 'unmerged' 'A/Bar.class.st' "$(git diff --name-only --diff-filter=U)"
 
+# One side gives a method another name. The driver sees one file at a time, and has
+# no conflict.
+begin 'resolve a new name that is in two files'
+name_ours() { class Foo A new "$(long 1)" | put A/Foo.class.st; }
+name_theirs() {
+	class Foo A old "$(long 2)" | put A/Foo.class.st
+	extension Foo B new '^ 42' | put B/Foo.extension.st
+}
+name_base() { class Foo A old "$(long 1)" | put A/Foo.class.st; }
+branches name_base name_ours name_theirs
+git merge --no-commit theirs > output 2>&1
+is 'status of Git' 0 $?
+"$tool" resolve > output 2>&1
+is 'status' 1 $?
+has 'message' 'Foo>>#new, put in two files' "$(cat output)"
+is 'unmerged' 'A/Foo.class.st B/Foo.extension.st' "$(git diff --name-only --diff-filter=U | tr '\n' ' ' | sed 's/ $//')"
+
+begin 'resolve a method that has a new name and is also elsewhere'
+copy_ours() {
+	name_ours
+	extension Foo B old "$(long 1)" | put B/Foo.extension.st
+}
+copy_theirs() { { class Foo A; protocol=computing; methods old "$(long 2)"; } | put A/Foo.class.st; }
+branches name_base copy_ours copy_theirs
+git merge --no-commit theirs > output 2>&1
+is 'status of Git' 0 $?
+"$tool" resolve > output 2>&1
+is 'status' 1 $?
+has 'message' 'Foo>>#old, moved here, and also given another name' "$(cat output)"
+is 'unmerged' 'B/Foo.extension.st' "$(git diff --name-only --diff-filter=U)"
+
 begin 'resolve in a rebase'
 branches moved_base moved_theirs moved_ours
 git rebase theirs > output 2>&1

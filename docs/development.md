@@ -32,7 +32,8 @@ the classes are tests too.
 
 `MrgInvariantTest` merges random edits. It also merges every pair of edits of one
 method: a new name, a new protocol, another line, or no method any more. Random
-edits seldom put two of these on the same method.
+edits seldom put two of these on the same method. `MrgMethodMovesTest` does the
+same with a method that can also go to another file.
 
 **The tool with Git.** Install it, then:
 

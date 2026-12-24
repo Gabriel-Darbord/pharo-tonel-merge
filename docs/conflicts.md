@@ -70,7 +70,8 @@ added at the same place comes in the order of Git: ours, then theirs.
 
 Only `resolve` and `MrgPackageMerge` see these:
 
-- both sides put a method, or a class, in two different places;
+- both sides put a method, or a class, in two different places. This counts too
+  when one side gave its name to a method that had another one;
 - one side moved a method, and the other removed it;
 - one side removed a class, and the other added a subclass or an extension of
   it;
@@ -81,7 +82,9 @@ Only `resolve` and `MrgPackageMerge` see these:
   are read from the work tree. `MrgPackageMerge` knows them only when you give it
   their files too;
 - one side gave a method another selector, and also put the old method in another
-  file, and the other changed it.
+  file, and the other changed its source or its protocol. There is no conflict
+  when the method in the other file uses no variable and sends no message of the
+  old one: then it is another method, for example one that calls the new name.
 
 Git stops before the commit only when a file has a conflict. When the driver has
 none, the merge is committed and none of this is checked. To check it, stop the
@@ -112,8 +115,8 @@ with Git, these merges have no conflict, and may be wrong:
 
 - one side removes a method, and the other adds a call to it;
 - one side changes what a method does, and the other relies on how it was;
-- one side gives a method another selector and also changes it, and the other
-  removes it. The new method is kept.
+- one side gives a method another selector and also changes it, or puts it in
+  another file, and the other removes it. The new method is kept.
 
 Run your tests after a merge.
 

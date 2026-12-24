@@ -3,8 +3,8 @@ I look at the methods that are not in the same file in the three versions: a met
 
 - One side moved the method and the other changed it: the change goes with the method.
 - One side moved it and the other removed it: a conflict in the new file.
-- Both sides put it in two files: a conflict in each, so that it is not there twice.
-- One side moved it and also gave it another name in the old file, and the other changed it: a conflict in the new file.
+- Both sides put it in two files: a conflict in each, so that it is not there twice. One of them can be a method with a new name.
+- One side moved it and also gave it another name in the old file, and the other changed it: a conflict in the new file. There is none when the method in the new file uses nothing that the old one used: then it is another method.
 
 I change the merges of the files, and I answer nothing.
 
@@ -36,7 +36,7 @@ MrgMethodMoves class >> followIn: fileMerges [
 
 { #category : 'private' }
 MrgMethodMoves >> carry: aKey places: files [
-	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, the method in the new place is another one, or else nobody knows which of the two gets them."
+	"Both sides have the method, and one side at least moved it. All the changes go in the new place. When they went to a method with a new name already, nobody knows which of the two gets them, unless the method in the new place is another one."
 
 	| target merge old |
 	old := files base tonel methodAt: aKey.
@@ -45,7 +45,7 @@ MrgMethodMoves >> carry: aKey places: files [
 		          ifFalse: [ files ours ].
 	merge := MrgMethodMerge versions: (self versionsOf: aKey places: files).
 	old isMerged ifTrue: [
-			merge isConflict ifTrue: [ ^ self ].
+			(self is: (target tonel methodAt: aKey) madeFrom: old) ifFalse: [ ^ self ].
 			merge becomeConflict: 'moved here, and also given another name in ' , files base path ].
 	target tonel replace: (target tonel methodAt: aKey) with: merge.
 	old outcome = #conflict ifFalse: [ ^ self ].
@@ -95,6 +95,7 @@ MrgMethodMoves >> follow: aKey places: files [
 	(files hasBothSides and: [ files ours ~~ files theirs and: [ files base ~~ files ours and: [ files base ~~ files theirs ] ] ])
 		ifTrue: [ ^ self separate: aKey places: files ].
 	files base ifNil: [ ^ self ].
+	(self isRenamed: aKey places: files) ifTrue: [ ^ self ].
 	files hasBothSides ifFalse: [ ^ self checkRemoval: aKey places: files ].
 	self carry: aKey places: files
 ]
@@ -107,15 +108,31 @@ MrgMethodMoves >> followIn: fileMerges [
 		((triple versions copyWithout: nil) as: IdentitySet) size > 1 ifTrue: [ self follow: key allButFirst places: triple ] ]
 ]
 
+{ #category : 'testing' }
+MrgMethodMoves >> is: aMethodMerge madeFrom: oldMerge [
+	"Answer whether the method that one side has in the new place can be the old one."
+
+	| method |
+	method := aMethodMerge versions versions detect: [ :each | each isNotNil ].
+	^ (MrgMethodCode on: method source) mayComeFrom: (MrgMethodCode on: oldMerge versions base source)
+]
+
+{ #category : 'testing' }
+MrgMethodMoves >> isRenamed: aKey places: files [
+	"Answer whether the method is not the old one in a new place: in its file, a side gave this name to a method that had another one. Then the merge of the file has a base for it, though the base has no such method there."
+
+	^ files versions allButFirst anySatisfy: [ :file |
+		  file isNotNil and: [ file ~~ files base and: [ (file tonel methodAt: aKey) versions base isNotNil ] ] ]
+]
+
 { #category : 'private' }
 MrgMethodMoves >> methodsIn: fileMerges do: aBlock [
-	"Give the key of each method with its class, a side that has it, and the file."
+	"Give the key of each method with its class, a side that has it, and the file. I ask the versions of the files, because the merge of a renamed method shows it in versions that do not have it."
 
 	fileMerges select: [ :file | file tonel isNotNil ] thenDo: [ :file |
-			file tonel methods do: [ :piece |
-					#( base ours theirs )
-						select: [ :side | (piece versions side: side) isNotNil ]
-						thenDo: [ :side | aBlock value: { file tonel name } , piece key value: side value: file ] ] ]
+			#( base ours theirs ) do: [ :side |
+					(file tonel files side: side) ifNotNil: [ :version |
+						version methods do: [ :method | aBlock value: { file tonel name } , method key value: side value: file ] ] ] ]
 ]
 
 { #category : 'private' }

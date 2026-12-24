@@ -146,6 +146,14 @@ MrgMethodCode >> isSafeMergeOf: ours with: theirs [
 	^ self hasUnreachableCode not or: [ sides anySatisfy: [ :side | side hasUnreachableCode ] ]
 ]
 
+{ #category : 'testing' }
+MrgMethodCode >> mayComeFrom: aMethodCode [
+	"Answer whether I can be the other method after somebody changed it. When I use nothing that it uses, I am another method. When one of us cannot be read, nobody knows."
+
+	(self isReadable and: [ aMethodCode isReadable ]) ifFalse: [ ^ true ].
+	^ self usedNames includesAny: aMethodCode usedNames
+]
+
 { #category : 'private' }
 MrgMethodCode >> namesOfVariablesThat: aBlock [
 
@@ -180,6 +188,18 @@ MrgMethodCode >> unreachableStatements [
 				detect: [ :statement | statement isReturn ]
 				ifFound: [ :return | statements addAll: (node statements allButFirst: (node statements identityIndexOf: return)) ] ].
 	^ statements
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> usedNames [
+	"The selectors I send, and the variables I use, but not my arguments: they are the same in a method that only calls another one."
+
+	| names |
+	names := self namesOfVariablesThat: [ :node | true ].
+	names removeAllFoundIn: self argumentNames.
+	names removeAllFoundIn: #( self super thisContext nil true false ).
+	ast allChildren select: [ :node | node isMessage ] thenDo: [ :node | names add: node selector ].
+	^ names
 ]
 
 { #category : 'testing' }

@@ -392,6 +392,22 @@ MrgPackageMergeTest >> testRenameClassWithTheNameOfAnother [
 ]
 
 { #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndAddTheNewNameAsExtension [
+	"We gave the method a new name. They changed its body, and added another method with this name in another file."
+
+	| old changed |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	changed := old copyReplaceAll: 'border' with: 'padding'.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> '^ 42') })) }
+		in: #( 'A/Foo.class.st' 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
 MrgPackageMergeTest >> testRenameMethodAndCopyItAsExtension [
 	"They have the old body twice: under a new name, and under the old name in another file. Nobody knows which one gets our change."
 
@@ -401,6 +417,23 @@ MrgPackageMergeTest >> testRenameMethodAndCopyItAsExtension [
 	self
 		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
 		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> old) })) }
+		in: #( 'B/Foo.extension.st' )
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodAndCopyItAsExtensionWithAnotherProtocol [
+	"As above, but we changed the protocol too. An extension always has another one, and this must not hide that it has the old body."
+
+	| old changed |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	changed := old copyReplaceAll: 'border' with: 'padding'.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st'
+			 -> ((self class: 'Foo' in: 'A' methods: { ('area' -> changed) }) copyReplaceAll: '''all''' with: '''computing''')) }
 		and: {
 				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })).
 				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> old) })) }
@@ -423,6 +456,38 @@ MrgPackageMergeTest >> testRenameMethodAndKeepTheOldNameAsExtension [
 		gives: {
 				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> changed) })).
 				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('area' -> '^ self surface') })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodToTheNameOfAnExtension [
+	"We removed an extension, and gave its name to another method, that they changed. This method does not come from the extension."
+
+	| old changed |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	changed := old copyReplaceAll: 'border' with: 'padding'.
+	self
+		assertMerge: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> '^ self area') })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> changed) })).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> '^ self area') })) }
+		gives: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> changed) })) }
+]
+
+{ #category : 'tests - methods' }
+MrgPackageMergeTest >> testRenameMethodToTheSameNameInTwoFiles [
+
+	| old |
+	old := '^ self totalWidthWithMargins * self totalHeightWithMargins<l><t><t>+ self border' expandMacros.
+	self
+		assertConflict: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('area' -> old) })) }
+		with: { ('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: { ('surface' -> old) })) }
+		and: {
+				('A/Foo.class.st' -> (self class: 'Foo' in: 'A' methods: #(  ))).
+				('B/Foo.extension.st' -> (self extensionOf: 'Foo' in: 'B' methods: { ('surface' -> '^ 42') })) }
+		in: #( 'A/Foo.class.st' 'B/Foo.extension.st' )
 ]
 
 { #category : 'tests - classes' }
