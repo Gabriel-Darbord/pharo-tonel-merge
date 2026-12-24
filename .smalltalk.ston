@@ -1,0 +1,18 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'TonelMerge',
+      #directory : 'src',
+      #load : [ 'Tests' ],
+      #platforms : [ #pharo ]
+    }
+  ],
+  #testing : {
+    #packages : [
+      'TextMerge-Tests',
+      'TonelMerge-Tests',
+      'TonelMerge-Git-Tests',
+      'TonelMerge-UI-Tests'
+    ]
+  }
+}

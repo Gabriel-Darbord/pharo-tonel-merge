@@ -1,0 +1,80 @@
+# Working on this project
+
+## The packages
+
+| Package | What is in it |
+| --- | --- |
+| `TextMerge` | Diff, merge and patches of text |
+| `TonelMerge` | Reading a Tonel file into pieces, and merging the pieces, the files and the packages |
+| `TonelMerge-Git` | What `bin/tonel-merge` asks of the image |
+| `TonelMerge-UI` | The pane of the inspector |
+
+Each has a package of tests, with the same name and `-Tests`.
+
+The reader of Tonel is not the one of the package Tonel, because a merge needs
+what that one leaves out: the blanks, the line ends, and the form of the
+metadata. It keeps every byte. The parser of Tonel is the reference in the tests:
+both must find the same methods.
+
+Load everything, from a clone:
+
+```smalltalk
+Metacello new
+	baseline: 'TonelMerge';
+	repository: 'tonel:///path/to/pharo-tonel-merge/src';
+	load: 'Tests'
+```
+
+## The checks
+
+**The tests of the packages.** They need `git`. The examples in the comments of
+the classes are tests too.
+
+**The tool with Git.** Install it, then:
+
+```sh
+scripts/check-git.sh
+```
+
+It makes repositories in a temporary directory, and does merges, rebases,
+cherry-picks and reverts in them. It also breaks the tool in several ways, and
+checks that the files are then as Git leaves them.
+
+**Real merges.** Two scripts do the merges of the history of a repository again,
+and write down what each merge had to do. The clone gets a few new Git objects,
+and nothing else:
+
+```sh
+git clone https://github.com/pharo-spec/NewTools
+scripts/record-merges.sh NewTools dea2704 /tmp/records/files
+scripts/record-trees.sh NewTools dea2704 /tmp/records/trees
+```
+
+A number at the end takes only that many merges, spread over the history. Then
+`MrgRealMergesTest` does the merges, when `TONEL_MERGE_RECORDS` has the directory:
+
+```sh
+export TONEL_MERGE_RECORDS=/tmp/records
+```
+
+It checks that:
+
+- each merge that is clean for Git gives the same bytes;
+- each result has every change of both sides, and nothing else. `MrgMergeCheck`
+  does this with the parser of Tonel, and not with the code it checks;
+- each method that was merged compiles;
+- `MrgTextMerge` and `git merge-file` agree on each file.
+
+`MrgHistoryReplay` compares the merges that had a conflict with what people
+committed. `writeReportsIn:` writes a file for each difference. A difference is
+not a fault: people also change other things in a merge, and they sometimes lose
+a change. Someone has to look.
+
+These histories were done again completely:
+
+| Repository | Revision |
+| --- | --- |
+| [NewTools](https://github.com/pharo-spec/NewTools) | `dea2704` |
+| [Iceberg](https://github.com/pharo-vcs/iceberg) | `897ef1d` |
+| [Roassal3](https://github.com/ObjectProfile/Roassal3) | `5da7e8d` |
+| [Spec](https://github.com/pharo-spec/Spec) | `05c3d9f` |
