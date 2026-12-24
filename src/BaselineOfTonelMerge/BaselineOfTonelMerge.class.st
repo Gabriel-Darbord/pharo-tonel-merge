@@ -26,11 +26,13 @@ BaselineOfTonelMerge >> baseline: spec [
 
 	<baseline>
 	spec for: #common do: [
-		spec
-			package: 'TextMerge';
-			package: 'TextMerge-Tests' with: [ spec requires: 'TextMerge' ].
-		spec
-			group: 'Text' with: #( 'TextMerge' );
-			group: 'default' with: #( 'Text' );
-			group: 'Tests' with: #( 'TextMerge-Tests' ) ]
+			spec
+				package: 'TextMerge';
+				package: 'TonelMerge' with: [ spec requires: 'TextMerge' ];
+				package: 'TextMerge-Tests' with: [ spec requires: 'TextMerge' ];
+				package: 'TonelMerge-Tests' with: [ spec requires: #( 'TonelMerge' 'TextMerge-Tests' ) ].
+			spec
+				group: 'Text' with: #( 'TextMerge' );
+				group: 'default' with: #( 'Text' 'TonelMerge' );
+				group: 'Tests' with: #( 'default' 'TextMerge-Tests' 'TonelMerge-Tests' ) ]
 ]
