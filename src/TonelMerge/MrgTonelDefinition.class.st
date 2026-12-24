@@ -53,6 +53,17 @@ MrgTonelDefinition >> setKind: aString gap: gapText mapping: aMapping [
 	mapping := aMapping
 ]
 
+{ #category : 'accessing' }
+MrgTonelDefinition >> variableNames [
+	"The names of the variables that the methods can use: of the instances, of the class side, and shared by both."
+
+	^ #( 'instVars' 'classVars' 'classInstVars' ) flatCollect: [ :key |
+			  (mapping entryAt: key) ifNil: [ #(  ) ] ifNotNil: [ :entry |
+					  entry value isList
+						  ifTrue: [ entry value items collect: [ :item | item name ] ]
+						  ifFalse: [ #(  ) ] ] ]
+]
+
 { #category : 'copying' }
 MrgTonelDefinition >> withMapping: aMapping [
 

@@ -30,6 +30,12 @@ MrgTonelItem class >> lead: leadText value: aValue trail: trailText [
 ]
 
 { #category : 'accessing' }
+MrgTonelItem >> contents [
+
+	^ String streamContents: [ :stream | self writeOn: stream ]
+]
+
+{ #category : 'accessing' }
 MrgTonelItem >> lead [
 
 	^ lead

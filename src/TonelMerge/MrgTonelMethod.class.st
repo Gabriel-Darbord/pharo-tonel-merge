@@ -141,6 +141,14 @@ MrgTonelMethod >> setClassName: aString [
 ]
 
 { #category : 'initialization' }
+MrgTonelMethod >> setDeclaration: declarationText body: bodyText selector: aSymbol [
+
+	declaration := declarationText.
+	body := bodyText.
+	selector := aSymbol
+]
+
+{ #category : 'initialization' }
 MrgTonelMethod >> setMetadata: aMapping gap: gapText [
 
 	metadata := aMapping.
@@ -159,6 +167,19 @@ MrgTonelMethod >> setMetadata: aMapping gap: gapText className: aString sideText
 	selector := aSymbol
 ]
 
+{ #category : 'initialization' }
+MrgTonelMethod >> setSideText: aString [
+
+	sideText := aString
+]
+
+{ #category : 'accessing' }
+MrgTonelMethod >> sideText [
+	"What is between the name of the class and the declaration."
+
+	^ sideText
+]
+
 { #category : 'accessing' }
 MrgTonelMethod >> source [
 	"The source for the compiler, without the brackets of Tonel."
@@ -174,6 +195,25 @@ MrgTonelMethod >> withClassName: aString [
 ]
 
 { #category : 'copying' }
+MrgTonelMethod >> withCode: aString [
+	"The string is a declaration and a body with its brackets, and nothing else."
+
+	| reader code newDeclaration newBody |
+	reader := MrgTonelReader on: aString.
+	code := reader readCode.
+	newDeclaration := code first.
+	newBody := code second.
+	^ self copy setDeclaration: newDeclaration body: newBody selector: code third
+]
+
+{ #category : 'copying' }
+MrgTonelMethod >> withDeclarationOf: aMethod [
+	"My body under the selector of another method."
+
+	^ self copy setDeclaration: aMethod declaration body: body selector: aMethod selector
+]
+
+{ #category : 'copying' }
 MrgTonelMethod >> withMetadata: aMapping [
 
 	^ self copy setMetadata: aMapping gap: gap
@@ -183,6 +223,12 @@ MrgTonelMethod >> withMetadata: aMapping [
 MrgTonelMethod >> withMetadataOf: aMethod [
 
 	^ self copy setMetadata: aMethod metadata gap: aMethod gap
+]
+
+{ #category : 'copying' }
+MrgTonelMethod >> withSideText: aString [
+
+	^ self copy setSideText: aString
 ]
 
 { #category : 'writing' }

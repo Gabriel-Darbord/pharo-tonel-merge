@@ -104,6 +104,20 @@ MrgTonelReader >> readBody [
 	^ self textFrom: start
 ]
 
+{ #category : 'reading' }
+MrgTonelReader >> readCode [
+	"The declaration, the body with its brackets and the selector of a method, which must be all the text."
+
+	| declaration body |
+	declaration := self readDeclaration.
+	body := self readBody.
+	self atEnd ifFalse: [ self fail: 'expected the end of the method' ].
+	^ {
+		  declaration.
+		  body.
+		  (self selectorOf: declaration) }
+]
+
 { #category : 'private - reading' }
 MrgTonelReader >> readComment [
 	"Answer nil when there is no comment, and read nothing then."
@@ -176,7 +190,7 @@ MrgTonelReader >> readFile [
 	methods := OrderedCollection new.
 	[
 		lead := self readBlanks.
-		self atEnd ] whileFalse: [ methods add: ((self readMethodOf: definition) lead: lead) ].
+		self atEnd ] whileFalse: [ methods add: ((self readMethodOfClass: definition name) lead: lead) ].
 	self check: methods in: definition.
 	^ MrgTonelFile
 		  comment: comment
@@ -241,15 +255,16 @@ MrgTonelReader >> readMapping [
 ]
 
 { #category : 'private - reading' }
-MrgTonelReader >> readMethodOf: aDefinition [
+MrgTonelReader >> readMethodOfClass: expectedName [
 
 	| metadata gap className sideText declaration body |
+	metadata := nil.
 	gap := ''.
 	self peek = ${ ifTrue: [
 			metadata := self readMapping.
 			gap := self readBlanks ].
 	className := self readName.
-	className = aDefinition name ifFalse: [ self fail: 'a method of ' , className , ' in the file of ' , aDefinition name asString ].
+	className = expectedName ifFalse: [ self fail: 'a method of ' , className , ' in the file of ' , expectedName asString ].
 	sideText := self readSide.
 	declaration := self readDeclaration.
 	body := self readBody.
@@ -287,6 +302,40 @@ MrgTonelReader >> readNamedSelector [
 		self skipBlanksAndComments.
 		self atEnd ] whileFalse: [ selector := selector , self readName , (self take: ':') ].
 	^ selector
+]
+
+{ #category : 'reading' }
+MrgTonelReader >> readOnlyComment [
+	"A comment, which must be all the text."
+
+	| comment |
+	comment := self readComment ifNil: [ self fail: 'expected a comment' ].
+	self readBlanks.
+	self atEnd ifFalse: [ self fail: 'expected the end of the comment' ].
+	^ comment
+]
+
+{ #category : 'reading' }
+MrgTonelReader >> readOnlyDefinition [
+	"A definition, which must be all the text."
+
+	| definition |
+	definition := self readDefinition.
+	self readBlanks.
+	self atEnd ifFalse: [ self fail: 'expected the end of the definition' ].
+	^ definition
+]
+
+{ #category : 'reading' }
+MrgTonelReader >> readOnlyMethodOf: className [
+	"A method of this class, which must be all the text."
+
+	| lead method |
+	lead := self readBlanks.
+	method := (self readMethodOfClass: className) lead: lead.
+	self readBlanks.
+	self atEnd ifFalse: [ self fail: 'expected the end of the method' ].
+	^ method
 ]
 
 { #category : 'reading' }

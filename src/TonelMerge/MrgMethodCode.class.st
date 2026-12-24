@@ -1,0 +1,150 @@
+"
+I read the source of a method to say whether a merge of its lines can be trusted.
+
+Lines that go well together as text can make a method that does not compile, or one that does something else. So I look at the names:
+
+- a free name is not defined in the method: an instance variable, a class, a global;
+- a bound name is a temporary variable or an argument;
+- a hiding name is bound at a place where it is bound already.
+
+A merged method is safe when it can be read, and when no name changed its role from what the side it comes from meant.
+
+```smalltalk
+| ours theirs merged |
+ours := MrgMethodCode on: 'foo ^ 1'.
+theirs := MrgMethodCode on: 'foo | a | a := 1. ^ a'.
+merged := MrgMethodCode on: 'foo ^ a'.
+{ merged freeNames asArray. merged isSafeMergeOf: ours with: theirs }
+	"">>> #(#(#a) false)""
+```
+"
+Class {
+	#name : 'MrgMethodCode',
+	#superclass : 'Object',
+	#instVars : [
+		'ast',
+		'freeNames'
+	],
+	#category : 'TonelMerge-Merging',
+	#package : 'TonelMerge',
+	#tag : 'Merging'
+}
+
+{ #category : 'instance creation' }
+MrgMethodCode class >> on: aString [
+	"The string is the source of a method, in characters or in the bytes of UTF-8."
+
+	^ self new setSource: aString
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> argumentNames [
+
+	^ ast arguments collect: [ :argument | argument name ] as: Array
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> boundNames [
+
+	^ self namesOfVariablesThat: [ :node | (node whoDefines: node name) isNotNil ]
+]
+
+{ #category : 'private' }
+MrgMethodCode >> decode: aString [
+
+	^ [ aString asByteArray utf8Decoded ]
+		  on: Error
+		  do: [ :error | aString ]
+]
+
+{ #category : 'private' }
+MrgMethodCode >> definitionsIn: aNode [
+
+	aNode isSequence ifTrue: [ ^ aNode temporaries ].
+	^ (aNode isMethod or: [ aNode isBlock ])
+		  ifTrue: [ aNode arguments ]
+		  ifFalse: [ #(  ) ]
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> freeNames [
+
+	^ freeNames ifNil: [ freeNames := self namesOfVariablesThat: [ :node | (node whoDefines: node name) isNil ] ]
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> freeNamesIn: names [
+
+	^ self isReadable
+		  ifTrue: [ self freeNames select: [ :name | names includes: name ] ]
+		  ifFalse: [ Set new ]
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> hidingNames [
+
+	^ self namesOfVariablesThat: [ :node | (self isDefinition: node) and: [ self isBoundAround: node ] ]
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> isBoundAround: aNode [
+	"Answer whether the place that defines the name does so twice, or is inside of another one that does."
+
+	| place outer |
+	place := aNode parent.
+	outer := place parent.
+	^ ((self definitionsIn: place) count: [ :each | each name = aNode name ]) > 1 or: [
+		  outer isNotNil and: [ (outer whoDefines: aNode name) isNotNil ] ]
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> isDefinition: aNode [
+
+	^ (self definitionsIn: aNode parent) identityIncludes: aNode
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> isReadable [
+
+	^ ast isNotNil
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> isSafeMergeOf: ours with: theirs [
+
+	(self isReadable and: [ ours isReadable and: [ theirs isReadable ] ]) ifFalse: [ ^ false ].
+	^ self selector = ours selector and: [
+			  (self freeNames allSatisfy: [ :name | (ours freeNames includes: name) or: [ theirs freeNames includes: name ] ]) and: [
+					  (self hidingNames allSatisfy: [ :name | (ours hidingNames includes: name) or: [ theirs hidingNames includes: name ] ])
+						  and: [ self boundNames noneSatisfy: [ :name | (ours usesFree: name) or: [ theirs usesFree: name ] ] ] ] ]
+]
+
+{ #category : 'private' }
+MrgMethodCode >> namesOfVariablesThat: aBlock [
+
+	| names |
+	names := Set new.
+	ast allChildren select: [ :node | node isVariable and: [ aBlock value: node ] ] thenDo: [ :node | names add: node name ].
+	^ names
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> selector [
+
+	^ ast selector
+]
+
+{ #category : 'initialization' }
+MrgMethodCode >> setSource: aString [
+
+	ast := [ OCParser parseMethod: (self decode: aString) ]
+		       on: Error
+		       do: [ :error | nil ]
+]
+
+{ #category : 'testing' }
+MrgMethodCode >> usesFree: aName [
+	"Answer whether the name is only free: one side means something outside of the method by it."
+
+	^ (self freeNames includes: aName) and: [ (self boundNames includes: aName) not ]
+]

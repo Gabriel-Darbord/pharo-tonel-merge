@@ -29,6 +29,14 @@ MrgTonelMapping >> entryAt: aString [
 	^ items detect: [ :entry | entry name = aString ] ifNone: [ nil ]
 ]
 
+{ #category : 'testing' }
+MrgTonelMapping >> hasLines [
+	"Answer whether each entry starts a line, and my closing brace too."
+
+	^ (items collect: [ :entry | entry lead ]) , { tail } allSatisfy: [ :blanks |
+		  (blanks beginsWith: String lf) or: [ blanks beginsWith: String cr ] ]
+]
+
 { #category : 'writing' }
 MrgTonelMapping >> opening [
 

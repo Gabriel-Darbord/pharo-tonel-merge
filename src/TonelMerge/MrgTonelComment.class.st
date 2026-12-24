@@ -19,6 +19,12 @@ Class {
 	#tag : 'Reading'
 }
 
+{ #category : 'testing' }
+MrgTonelComment >> sameAs: aComment [
+
+	^ text = aComment text
+]
+
 { #category : 'accessing' }
 MrgTonelComment >> text [
 
