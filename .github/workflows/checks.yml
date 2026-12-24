@@ -70,3 +70,5 @@ jobs:
           TONEL_MERGE_STAY: 0
       - name: Break the image that stays
         run: scripts/check-staying-image.sh
+      - name: Merge with Iceberg in an image
+        run: scripts/check-iceberg.sh

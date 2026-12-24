@@ -8,6 +8,7 @@
 | `TonelMerge` | Reading a Tonel file into pieces, and merging the pieces, the files and the packages |
 | `TonelMerge-Git` | What `bin/tonel-merge` asks of the image |
 | `TonelMerge-UI` | The pane of the inspector |
+| `TonelMerge-Iceberg` | The merge of a branch in a repository of Iceberg, and its window |
 
 Each has a package of tests, with the same name and `-Tests`.
 
@@ -53,6 +54,14 @@ scripts/check-staying-image.sh
 This one breaks the image that stays: it kills it in the middle of a file, removes
 its directory, stops a rebase, and so on. Each time, the files must be what the
 driver makes without such an image. Then it waits for all the images to end.
+
+```sh
+scripts/check-iceberg.sh
+```
+
+This one merges branches in an image, with the window that Iceberg's menu opens.
+Then it asks Git for the parents of the commit, and for its files. A merge without a
+conflict must give the same tree as Git with the driver.
 
 **Real merges.** Two scripts do the merges of the history of a repository again,
 and write down what each merge had to do. The clone gets a few new Git objects,

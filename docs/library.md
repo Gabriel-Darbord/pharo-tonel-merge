@@ -7,7 +7,8 @@ Load the groups of the baseline that you need:
 | `Text` | The diff, the merge and the patches of text |
 | `Git` | `Text`, the merge of Tonel files, and what the script needs |
 | `UI` | `Text`, the merge of Tonel files, and the pane of the inspector |
-| `default` | `Git` and `UI` |
+| `Iceberg` | `UI`, and the merge of a branch in [Iceberg](iceberg.md) |
+| `default` | `Git` and `Iceberg` |
 | `Tests` | Everything, with the tests |
 
 ```smalltalk
