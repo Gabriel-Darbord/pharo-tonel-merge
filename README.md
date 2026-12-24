@@ -33,7 +33,8 @@ It gives you:
 - a **merge driver**, so that `git merge`, `git rebase`, `git cherry-pick` and
   `git revert` merge `.st` files by methods;
 - a **command**, `tonel-merge resolve`, that sees all the files of a merge. It
-  follows a class or a method that went to another file;
+  follows a class or a method that went to another file, and warns when one side
+  uses what the other removed;
 - a **library** for Pharo tools, with a pane of the inspector to choose a side
   for each conflict;
 - the merge, the diff and the patches of **plain text**, with the results of
@@ -87,7 +88,8 @@ Metacello new
 ## What it does not do
 
 - It does not find every wrong merge. When one side removes a method and the
-  other adds a call to it, both are kept.
+  other adds a call to it, both are kept, and there is a warning only when no other
+  class has such a method.
 - It does not merge FileTree, nor files that are not Tonel. They are merged as
   text.
 - It never commits, and it does not load the result in an image.

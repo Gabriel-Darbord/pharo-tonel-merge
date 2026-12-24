@@ -23,7 +23,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'ast',
-		'freeNames'
+		'freeNames',
+		'source'
 	],
 	#category : 'TonelMerge-Merging',
 	#package : 'TonelMerge',
@@ -158,6 +159,26 @@ MrgMethodCode >> isSafeMergeOf: ours with: theirs [
 	^ self hasUnreachableCode not or: [ sides anySatisfy: [ :side | side hasUnreachableCode ] ]
 ]
 
+{ #category : 'accessing' }
+MrgMethodCode >> lineOf: aNode [
+	"The line of the source, from 1, where the name of the variable or the selector of the message is. All the messages of a cascade start at their receiver."
+
+	| place |
+	place := aNode isMessage
+		         ifTrue: [
+		         (aNode keywordsPositions ifNil: [ #(  ) ]) ifNotEmpty: [ :positions | positions first ] ifEmpty: [ aNode start ] ]
+		         ifFalse: [ aNode start ].
+	^ ((source first: (place min: source size)) withUnixLineEndings occurrencesOf: Character lf) + 1
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> messagesNamed: aSelector [
+	"The nodes that send this message. There is none in a method that cannot be read."
+
+	self isReadable ifFalse: [ ^ #(  ) ].
+	^ ast allChildren select: [ :node | node isMessage and: [ node selector = aSelector ] ]
+]
+
 { #category : 'private' }
 MrgMethodCode >> namesOfVariablesThat: aBlock [
 
@@ -165,6 +186,13 @@ MrgMethodCode >> namesOfVariablesThat: aBlock [
 	names := Set new.
 	ast allChildren select: [ :node | node isVariable and: [ aBlock value: node ] ] thenDo: [ :node | names add: node name ].
 	^ names
+]
+
+{ #category : 'accessing' }
+MrgMethodCode >> nodesOfFreeName: aName [
+
+	self isReadable ifFalse: [ ^ #(  ) ].
+	^ ast allChildren select: [ :node | node isVariable and: [ node name = aName and: [ (self is: aName boundAt: node) not ] ] ]
 ]
 
 { #category : 'testing' }
@@ -187,10 +215,17 @@ MrgMethodCode >> selector [
 	^ ast selector
 ]
 
+{ #category : 'testing' }
+MrgMethodCode >> sends: aSelector [
+
+	^ (self messagesNamed: aSelector) isNotEmpty
+]
+
 { #category : 'initialization' }
 MrgMethodCode >> setSource: aString [
 
-	[ ast := OCParser parseFaultyMethod: (self decode: aString) ]
+	source := self decode: aString.
+	[ ast := OCParser parseFaultyMethod: source ]
 		on: Error
 		do: [ :error | ^ self ].
 	self hasSyntaxError ifTrue: [ ast := nil ]

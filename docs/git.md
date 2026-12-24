@@ -11,6 +11,7 @@ Pharo image, and the image merges them.
 | `tonel-merge check` | Merges a small class, to see that the image works. |
 | `tonel-merge driver …` | Merges one file. Git calls it. |
 | `tonel-merge resolve [--ours \| --theirs]` | Merges all the Tonel files of the merge that Git is doing. |
+| `tonel-merge warn [<merge commit>]` | Says what looks wrong in a merge that is committed. |
 
 Run `install` again after you update your clone, or to use another version of
 Pharo.
@@ -83,6 +84,36 @@ git commit
 `resolve` needs Git 2.40 or later. With an older one, it leaves more files as they
 are, because it cannot know what Git made of them. The driver works with older
 versions.
+
+## `warn`
+
+A merge can be clean and wrong: one side removes a method, and the other adds a call
+to it. `resolve` says so when it runs. The driver cannot: it sees one file, and the
+call is often in another one. When nothing stopped the merge, ask after it:
+
+```sh
+git merge topic
+tonel-merge warn
+```
+
+It looks at the last commit, or at the merge commit that you name. It prints a line
+for each place, and changes nothing. [What is only a
+warning](conflicts.md#what-is-only-a-warning) says what it looks for. Its status is
+0 when there is nothing to say, 1 when there is a warning, and 2 when it could not
+do its work.
+
+To have this after each merge, put these lines in `.git/hooks/post-merge`, and make
+the file executable:
+
+```sh
+#!/bin/sh
+git rev-parse -q --verify HEAD^2 > /dev/null || exit 0
+exec /path/to/pharo-tonel-merge/bin/tonel-merge warn
+```
+
+Git shows the warnings with its own messages. The merge is done before the hook
+runs, so the hook cannot stop it. Git does not run it when you commit a merge that
+had conflicts: `resolve` gives the warnings then.
 
 ## When something fails
 

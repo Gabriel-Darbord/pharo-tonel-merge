@@ -95,7 +95,7 @@ Only `resolve` and `MrgPackageMerge` see these:
 
 Git stops before the commit only when a file has a conflict. When the driver has
 none, the merge is committed and none of this is checked. To check it, stop the
-merge yourself: see [the page about Git](git.md).
+merge yourself, or look for warnings after it: see [the page about Git](git.md).
 
 ### When the tool does not follow
 
@@ -115,12 +115,49 @@ A file that is not understood is merged by lines, as Git does it:
   older merge;
 - a class to which each side gave another name.
 
+## What is only a warning
+
+Some merges have no conflict, and are wrong: each side is right alone, and the two
+together are not. `resolve`, `warn` and `MrgPackageMerge>>#warnings` name the two
+places:
+
+```text
+WARNING A/Bar.class.st:11: Bar>>#b calls #zork, and we removed Foo>>#zork from A/Foo.class.st
+```
+
+One side removed or renamed something, and the other added or changed a method that
+uses it. It can be:
+
+- a method;
+- a class, which the other side uses in a method, extends, or inherits from;
+- a variable of an instance or of a class.
+
+A warning changes no file. For `resolve`, a class that is missing for a subclass or
+an extension, and a variable, are conflicts, as above. So these two are only
+warnings when you look at a merge that is committed.
+
+There is a warning only for what the merge itself broke, and only when this is
+certain enough. There is none when:
+
+- the use was there on the side that removed the thing, or that side still uses it
+  somewhere. It was wrong before, or it is right for a reason that the tool does
+  not see;
+- somebody still has the method. For a message to `self`, `super`, `self class` or a
+  class, this is a class above, or a subclass. For any other message, it is any
+  class of the project or of the Pharo image that merges;
+- a class above is not in the project nor in the image that merges. For a message
+  to `self`, any class that has the method is then enough;
+- the class is in the image that merges, or a class above still has the variable;
+- a file is in conflict there, or cannot be read.
+
+So a call to a method with a common name, such as `value`, gives no warning. Neither
+does a symbol, as in `perform: #zork`.
+
 ## What nobody tells you
 
 The tool looks at the names inside a method, and not at what the program does. As
-with Git, these merges have no conflict, and may be wrong:
+with Git, these merges have no conflict and no warning, and may be wrong:
 
-- one side removes a method, and the other adds a call to it;
 - one side changes what a method does, and the other relies on how it was;
 - one side gives a method another selector and also changes its body, and the
   other removes it. The new method is kept.

@@ -5,6 +5,7 @@
 #   tonel-merge check
 #   tonel-merge driver <base> <ours> <theirs> <marker size> <path> [<labels>]
 #   tonel-merge resolve [--ours | --theirs]
+#   tonel-merge warn [<merge commit>]
 #
 # docs/git.md describes the commands. The merge itself is done by a Pharo image:
 # this script gives it files, and does what is about Git. The driver leaves this
@@ -325,15 +326,7 @@ find_merge() {
 	if theirs=$(git rev-parse -q --verify MERGE_HEAD); then
 		[ "$(wc -l < "$(git rev-parse --git-path MERGE_HEAD)")" -eq 1 ] ||
 			die 'this merge has more than two sides'
-		# Git writes the common ancestors one by one on a line.
-		# shellcheck disable=SC2046
-		set -- $(git merge-base --all HEAD "$theirs")
-		case $# in
-			0) base=$empty ;;
-			1) base=$1 ;;
-			2) base=$(merge_tree "$1" "$2") || die 'cannot merge the two common ancestors' ;;
-			*) die "this merge has $# common ancestors" ;;
-		esac
+		find_base HEAD "$theirs"
 	elif theirs=$(git rev-parse -q --verify CHERRY_PICK_HEAD); then
 		base=$(parent_of "$theirs") || exit 2
 		git_base=$base
@@ -346,6 +339,19 @@ find_merge() {
 	else
 		die 'Git is not in a merge, a cherry-pick, a revert or a rebase'
 	fi
+}
+
+# Set `base` for the merge of two commits.
+find_base() {
+	# Git writes the common ancestors one by one on a line.
+	# shellcheck disable=SC2046
+	set -- $(git merge-base --all "$1" "$2")
+	case $# in
+		0) base=$(git hash-object -t tree /dev/null) ;;
+		1) base=$1 ;;
+		2) base=$(merge_tree "$1" "$2") || die 'cannot merge the two common ancestors' ;;
+		*) die "this merge has $# common ancestors" ;;
+	esac
 }
 
 parent_of() {
@@ -380,6 +386,17 @@ extract() {
 		grep -Fxf "$work/paths" "$work/there" |
 			git -c core.quotePath=false checkout-index -q --prefix="$work/$2/" --stdin
 	)
+}
+
+# Write the three versions of each file that a side changed.
+extract_sides() {
+	{
+		changed "$base" "$1"
+		changed "$base" "$theirs"
+	} | sort -u > "$work/paths"
+	extract "$base" base
+	extract "$1" ours
+	extract "$theirs" theirs
 }
 
 # Tell the index that the three versions of this file are not merged.
@@ -422,6 +439,12 @@ apply_actions() {
 	done < "$work/actions"
 }
 
+go_to_top() {
+	top=$(git rev-parse --show-toplevel) || exit 2
+	cd "$top" || exit 2
+	make_work_directory || die 'cannot make a temporary directory'
+}
+
 resolve() {
 	favor=
 	case ${1:-} in
@@ -431,17 +454,9 @@ resolve() {
 		*) die "resolve does not know $1" ;;
 	esac
 	tab=$(printf '\t')
-	top=$(git rev-parse --show-toplevel) || exit 2
-	cd "$top" || exit 2
-	make_work_directory || die 'cannot make a temporary directory'
+	go_to_top
 	find_merge
-	{
-		changed "$base" HEAD
-		changed "$base" "$theirs"
-	} | sort -u > "$work/paths"
-	extract "$base" base
-	extract HEAD ours
-	extract "$theirs" theirs
+	extract_sides HEAD
 	# An old Git cannot do this. Then only what the driver merged is known.
 	if tree=$(merge_tree ${git_base:+--merge-base="$git_base"} HEAD "$theirs"); then
 		extract "$tree" git
@@ -465,6 +480,27 @@ resolve() {
 		exit 1
 	fi
 	say 'no conflict is left'
+}
+
+# Look in a merge that is committed for what one side removed and the other uses.
+# Nothing is changed. The status is 1 when there is a warning.
+warn() {
+	go_to_top
+	merge=$(git rev-parse -q --verify "${1:-HEAD}^{commit}") || die "there is no commit $1"
+	# shellcheck disable=SC2046
+	set -- "${1:-HEAD}" $(git rev-list --parents -n 1 "$merge")
+	[ $# -eq 4 ] || die "$1 is not a merge of two sides"
+	theirs=$4
+	find_base "$3" "$theirs"
+	extract_sides "$3"
+	git -c core.quotePath=false ls-tree -r --name-only "$merge" -- > "$work/paths"
+	extract "$merge" root
+	option root "$work/root" > "$work/options"
+	run_image warn
+	status=$?
+	[ "$status" -le 1 ] || exit 2
+	[ "$status" -eq 1 ] || say 'no warning'
+	exit "$status"
 }
 
 # --- Installation -----------------------------------------------------------
@@ -539,6 +575,7 @@ command=${1:-}
 case $command in
 	driver) driver "$@" ;;
 	resolve) resolve "$@" ;;
+	warn) warn "$@" ;;
 	install) install "$@" ;;
 	check) check ;;
 	*)

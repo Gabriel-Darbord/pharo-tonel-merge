@@ -104,6 +104,25 @@ MrgGitCommand >> optionAt: aString [
 	^ options at: aString ifAbsent: [ nil ]
 ]
 
+{ #category : 'private' }
+MrgGitCommand >> readMerge [
+	"The files that a side changed are in three directories. The script lists all the Tonel files of the merge in `there`, and those that no side changed are in the root."
+
+	| versions list changed |
+	versions := MrgTriple
+		            base: (MrgPackageFiles inDirectory: directory / 'base')
+		            ours: (MrgPackageFiles inDirectory: directory / 'ours')
+		            theirs: (MrgPackageFiles inDirectory: directory / 'theirs').
+	changed := versions versions flatCollect: [ :texts | texts keys ] as: Set.
+	list := directory / 'there'.
+	list := list exists
+		        ifTrue: [ (self bytesOf: list) lines collect: [ :path | path asByteArray utf8Decoded ] ]
+		        ifFalse: [ #(  ) ].
+	^ MrgPackageMerge
+		  versions: versions
+		  unchanged: (MrgUnchangedFiles paths: (list reject: [ :path | changed includes: path ]) read: [ :path | self textAt: path ])
+]
+
 { #category : 'running' }
 MrgGitCommand >> run [
 	"Do the work, and answer the exit status of the image."
@@ -118,12 +137,27 @@ MrgGitCommand >> say: aString [
 	messages add: aString
 ]
 
+{ #category : 'private' }
+MrgGitCommand >> sayWarnings: warnings [
+
+	warnings do: [ :warning | self say: 'WARNING ' , warning textInBytes ]
+]
+
 { #category : 'initialization' }
 MrgGitCommand >> setDirectory: aFileReference [
 
 	directory := aFileReference.
 	messages := OrderedCollection new.
 	options := self class optionsIn: aFileReference
+]
+
+{ #category : 'private' }
+MrgGitCommand >> textAt: aPath [
+	"What the root has, or nil."
+
+	| file |
+	file := (self fileAt: 'root') resolve: aPath.
+	^ file isFile ifTrue: [ self bytesOf: file ]
 ]
 
 { #category : 'private' }

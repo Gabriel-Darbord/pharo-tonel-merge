@@ -70,7 +70,7 @@ MrgRemovedVariables >> classesAbove: aName [
 { #category : 'private' }
 MrgRemovedVariables >> definitionOf: aName [
 
-	^ definitions at: aName ifAbsentPut: [ merge unchangedDefinitionOf: aName ]
+	^ definitions at: aName ifAbsentPut: [ merge unchanged definitionOf: aName ]
 ]
 
 { #category : 'private' }

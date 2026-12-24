@@ -72,6 +72,14 @@ merge contents keys. "#('B/Box.class.st')"
 - `conflicts` are the pieces to choose, `merged` the ones that come from both
   sides, and `files` has a `MrgFileMerge` for each file that a side changed.
 
+- `warnings` are what is wrong without being a conflict, for example a call to a
+  method that the other side removed. Each is a `MrgWarning`, whose `text` names the
+  two places. They can change when you choose for a conflict.
+
+When the versions have only the files that a side changed, give the others with
+`MrgPackageMerge class>>#versions:unchanged:`. They are read only when the merge
+needs one, to know what is above a class or who has a method.
+
 The texts hold bytes, with one character for each byte, as they are on the disk.
 
 ## The pane

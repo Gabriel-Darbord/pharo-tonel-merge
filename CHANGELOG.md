@@ -9,6 +9,9 @@
 - `tonel-merge resolve` merges all the Tonel files of a merge together, and
   follows a class or a method that went to another file, also when the method has
   another name there.
+- `tonel-merge resolve`, and `tonel-merge warn` after a commit, warn about a
+  method that uses what the other side removed or renamed: a method, a class or a
+  variable.
 - `tonel-merge install` prepares a Pharo image, and says how to configure Git.
 - `MrgTonelMerge` and `MrgPackageMerge` do the same merges from Pharo.
 - A pane of the inspector shows the conflicts of a merge, and lets you choose.

@@ -326,6 +326,94 @@ commit base
 is 'status' 2 $?
 has 'message' 'Git is not in a merge' "$(cat output)"
 
+# One side renames a method and moves it to another file, and the other changes it.
+away_base() { class Foo A a '^ 1' old "$(long 1)" | put A/Foo.class.st; }
+away_ours() {
+	class Foo A a '^ 1' | put A/Foo.class.st
+	extension Foo B new "$(long 1)" | put B/Foo.extension.st
+}
+away_theirs() { class Foo A a '^ 1' old "$(long 2)" | put A/Foo.class.st; }
+
+begin 'resolve follows a method with another name in another file'
+branches away_base away_ours away_theirs
+git merge theirs > output 2>&1
+is 'status of the merge' 1 $?
+"$tool" resolve > output 2>&1
+is 'status' 0 $?
+is 'class' "$(class Foo A a '^ 1')" "$(cat A/Foo.class.st)"
+is 'extension' "$(extension Foo B new "$(long 2)")" "$(cat B/Foo.extension.st)"
+
+# --- Merges that are clean and wrong
+
+wrong_base() {
+	class Foo A a '^ self zork' zork '^ 1' | put A/Foo.class.st
+	class Bar A b '^ 1' | put A/Bar.class.st
+	class Baz A c '^ 1' | put A/Baz.class.st
+}
+wrong_ours() {
+	wrong_base
+	class Foo A a '^ 1' | put A/Foo.class.st
+}
+wrong_theirs() {
+	wrong_base
+	class Bar A b '^ Foo new zork' | put A/Bar.class.st
+}
+# The same, but another class has the method.
+right_theirs() {
+	wrong_theirs
+	class Baz A c '^ 1' zork '^ 2' | put A/Baz.class.st
+}
+expected='WARNING A/Bar.class.st:11: Bar>>#b calls #zork, and we removed Foo>>#zork from A/Foo.class.st'
+
+begin 'warn after a merge'
+branches wrong_base wrong_ours wrong_theirs
+git merge theirs > output 2>&1
+is 'status of the merge' 0 $?
+"$tool" warn > output 2>&1
+is 'status' 1 $?
+is 'message' "$expected" "$(cat output)"
+is 'line' '	^ Foo new zork' "$(sed -n 11p A/Bar.class.st)"
+rm output
+is 'work tree' '' "$(git status --porcelain)"
+mkdir -p D
+(cd D && "$tool" warn HEAD) > output 2>&1
+is 'status in a directory' 1 $?
+"$tool" warn ours~1 > output 2>&1
+is 'status without a merge' 2 $?
+has 'message without a merge' 'is not a merge of two sides' "$(cat output)"
+
+begin 'warn when all is right'
+branches wrong_base wrong_ours right_theirs
+git merge theirs > output 2>&1
+"$tool" warn > output 2>&1
+is 'status' 0 $?
+is 'message' 'tonel-merge: no warning' "$(cat output)"
+
+begin 'warn from a hook'
+branches wrong_base wrong_ours wrong_theirs
+mkdir -p .git/hooks
+cat > .git/hooks/post-merge <<-END
+	#!/bin/sh
+	git rev-parse -q --verify HEAD^2 > /dev/null || exit 0
+	exec '$tool' warn
+END
+chmod +x .git/hooks/post-merge
+git merge theirs > output 2>&1
+is 'status of the merge' 0 $?
+has 'message' "$expected" "$(cat output)"
+git checkout -q -b behind HEAD^1
+git merge ours > output 2>&1
+is 'status without a merge commit' 0 $?
+is 'no message' '' "$(grep tonel-merge: output)"
+
+begin 'resolve warns before the commit'
+branches wrong_base wrong_ours wrong_theirs
+git merge --no-commit theirs > output 2>&1
+"$tool" resolve > output 2>&1
+is 'status' 0 $?
+has 'message' "$expected" "$(cat output)"
+has 'result' 'no conflict is left' "$(cat output)"
+
 begin 'configuration'
 is 'configuration' "$(cat "$place/config.before")" "$(cat "$GIT_CONFIG_GLOBAL")"
 
