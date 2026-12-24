@@ -50,6 +50,20 @@ MrgGitCommand class >> on: aFileReference [
 	^ self new setDirectory: aFileReference
 ]
 
+{ #category : 'accessing' }
+MrgGitCommand class >> optionsIn: aFileReference [
+	"The options that the script wrote in this directory. A value holds bytes, with one character for each."
+
+	| options text |
+	options := Dictionary new.
+	text := aFileReference / 'options' binaryReadStreamDo: [ :stream | stream upToEnd asString ].
+	text linesDo: [ :line |
+			| end |
+			end := line indexOf: $=.
+			end = 0 ifFalse: [ options at: (line first: end - 1) put: (line allButFirst: end) ] ].
+	^ options
+]
+
 { #category : 'private' }
 MrgGitCommand >> bytesOf: aFileReference [
 
@@ -109,11 +123,7 @@ MrgGitCommand >> setDirectory: aFileReference [
 
 	directory := aFileReference.
 	messages := OrderedCollection new.
-	options := Dictionary new.
-	(self bytesOf: directory / 'options') lines do: [ :line |
-			| end |
-			end := line indexOf: $=.
-			end = 0 ifFalse: [ options at: (line first: end - 1) put: (line allButFirst: end) ] ]
+	options := self class optionsIn: aFileReference
 ]
 
 { #category : 'private' }

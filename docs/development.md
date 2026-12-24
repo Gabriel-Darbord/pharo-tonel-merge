@@ -43,7 +43,16 @@ scripts/check-git.sh
 
 It makes repositories in a temporary directory, and does merges, rebases,
 cherry-picks and reverts in them. It also breaks the tool in several ways, and
-checks that the files are then as Git leaves them.
+checks that the files are then as Git leaves them. With `TONEL_MERGE_STAY=0` it
+checks the driver without an image that stays.
+
+```sh
+scripts/check-staying-image.sh
+```
+
+This one breaks the image that stays: it kills it in the middle of a file, removes
+its directory, stops a rebase, and so on. Each time, the files must be what the
+driver makes without such an image. Then it waits for all the images to end.
 
 **Real merges.** Two scripts do the merges of the history of a repository again,
 and write down what each merge had to do. The clone gets a few new Git objects,

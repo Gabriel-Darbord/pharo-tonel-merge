@@ -4,6 +4,8 @@
 
 - A merge driver for Git: `git merge`, `git rebase`, `git cherry-pick` and
   `git revert` merge Tonel files by methods.
+- The driver uses one image for the files of a merge, and of the merges that come
+  soon after. It ends by itself after a minute.
 - `tonel-merge resolve` merges all the Tonel files of a merge together, and
   follows a class or a method that went to another file.
 - `tonel-merge install` prepares a Pharo image, and says how to configure Git.

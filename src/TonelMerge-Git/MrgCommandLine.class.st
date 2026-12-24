@@ -7,7 +7,7 @@ pharo --headless tonel-merge.image --no-default-preferences perform MrgCommandLi
 
 Every version of Pharo knows this `perform`, and nothing has to be registered in the image.
 
-The messages go to the standard output, and the image leaves with the status of the command. When anything goes wrong, or when the command takes more than these seconds, the status is above 200: the script then does what Git would do.
+The messages go to the standard output, and the image leaves with the status of the command. An image that stays runs me too, and gives me another `output:`; see `MrgCommandServer`. When anything goes wrong, or when the command takes more than these seconds, the status is above 200: the script then does what Git would do.
 
 ```smalltalk
 (MrgCommandLine named: 'driver' in: FileSystem memory root seconds: '30') timeLimit
@@ -20,7 +20,8 @@ Class {
 	#instVars : [
 		'commandName',
 		'directory',
-		'timeLimit'
+		'timeLimit',
+		'output'
 	],
 	#category : 'TonelMerge-Git',
 	#package : 'TonelMerge-Git'
@@ -45,27 +46,53 @@ MrgCommandLine >> failed [
 	^ 201
 ]
 
+{ #category : 'accessing' }
+MrgCommandLine >> output [
+
+	^ output ifNil: [ output := Stdio stdout ]
+]
+
+{ #category : 'accessing' }
+MrgCommandLine >> output: aBinaryStream [
+	"Where the messages for the person go."
+
+	output := aBinaryStream
+]
+
 { #category : 'running' }
 MrgCommandLine >> run [
+	"Answer the exit status of the command. A merge that does not end would block Git: the command has only my time limit."
 
-	| command status |
-	command := (MrgGitCommand named: commandName) on: directory.
-	status := command run.
-	command messages do: [ :message | self write: message ].
-	^ status
+	| status done process |
+	done := Semaphore new.
+	process := [
+		           status := self runCommand.
+		           done signal ] forkAt: Processor userBackgroundPriority named: 'Merge for Git'.
+	(done waitTimeoutMilliseconds: timeLimit asMilliSeconds) ifFalse: [ ^ status ].
+	process terminate.
+	self write: 'The tool took too long'.
+	^ self failed
 ]
 
 { #category : 'running' }
 MrgCommandLine >> runAndQuit [
 
-	| status |
-	self startTimeLimit.
-	status := [ self run ]
-		          on: Error
-		          do: [ :error |
-				          self write: 'The tool failed: ' , error description.
-				          self failed ].
-	(Exit status: status) signal
+	(Exit status: self run) signal
+]
+
+{ #category : 'private' }
+MrgCommandLine >> runCommand [
+
+	| command status |
+	^ [
+		  command := (MrgGitCommand named: commandName) on: directory.
+		  status := command run.
+		  command messages do: [ :message | self write: message ].
+		  status ]
+		  on: Error
+		  do: [ :error |
+				  self write: 'The tool failed: ' , error description.
+				  self failed ]
 ]
 
 { #category : 'initialization' }
@@ -74,16 +101,6 @@ MrgCommandLine >> setName: aName directory: aFileReference timeLimit: aDuration 
 	commandName := aName.
 	directory := aFileReference.
 	timeLimit := aDuration
-]
-
-{ #category : 'private' }
-MrgCommandLine >> startTimeLimit [
-	"A merge that does not end would block Git."
-
-	[
-		timeLimit wait.
-		self write: 'The tool took too long'.
-		(Exit status: self failed) signal ] forkAt: Processor highIOPriority named: 'Time limit of the merge'
 ]
 
 { #category : 'accessing' }
@@ -96,7 +113,7 @@ MrgCommandLine >> timeLimit [
 MrgCommandLine >> write: aString [
 	"A string holds bytes, or characters when one of them is not a byte."
 
-	Stdio stdout
+	self output
 		nextPutAll: (aString isWideString
 				 ifTrue: [ aString utf8Encoded ]
 				 ifFalse: [ aString asByteArray ]);

@@ -7,7 +7,8 @@
 #   tonel-merge resolve [--ours | --theirs]
 #
 # docs/git.md describes the commands. The merge itself is done by a Pharo image:
-# this script gives it files, and does what is about Git.
+# this script gives it files, and does what is about Git. The driver leaves this
+# image there for the next files: TONEL_MERGE_STAY=0 is without.
 set -u
 
 script=$0
@@ -18,9 +19,14 @@ while [ -L "$script" ]; do
 		*) script=$(dirname "$script")/$link ;;
 	esac
 done
-home=$(cd "$(dirname "$script")/.." && pwd -P)
+# Git gives a full path. To make a subshell for it would take time for each file.
+case $script in
+	*/./* | */../* | [!/]*) home=$(cd "$(dirname "$script")/.." && pwd -P) ;;
+	*) home=${script%/*/*} ;;
+esac
 settings=$home/local/settings
 limit=${TONEL_MERGE_TIMEOUT:-30}
+stay=${TONEL_MERGE_STAY:-60}
 work=
 
 say() {
@@ -41,20 +47,30 @@ make_work_directory() {
 	trap 'exit 143' TERM
 }
 
-setting() {
-	[ -f "$settings" ] && sed -n "s/^$1=//p" "$settings"
+find_image() {
+	vm=
+	image=
+	if [ -f "$settings" ]; then
+		while IFS= read -r line; do
+			case $line in
+				vm=*) vm=${line#vm=} ;;
+				image=*) image=${line#image=} ;;
+			esac
+		done < "$settings"
+	fi
+	vm=${TONEL_MERGE_VM:-$vm}
+	image=${TONEL_MERGE_IMAGE:-$image}
 }
 
-# Write a line of the options for the image. An empty value is left out.
+# Print a line of the options for the image. An empty value is left out.
 option() {
-	[ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >> "$work/options"
+	[ -z "$2" ] || printf '%s=%s\n' "$1" "$2"
 }
 
 # Run a command of the image on the work directory. The status is the one of
 # the command, or more than 127 when the image did not do its work.
 run_image() {
-	vm=${TONEL_MERGE_VM:-$(setting vm)}
-	image=${TONEL_MERGE_IMAGE:-$(setting image)}
+	find_image
 	if [ -z "$vm" ] || [ -z "$image" ]; then
 		say "it is not installed: run '$home/bin/tonel-merge install'"
 		return 202
@@ -87,12 +103,201 @@ run_image() {
 	return "$image_status"
 }
 
+# --- An image that stays ----------------------------------------------------
+#
+# To start an image takes much longer than to merge a file. So the driver leaves
+# one there for the next files, and the image ends by itself. The two talk with
+# files, in a directory `box` that only this user can open: see the comment of the
+# class MrgCommandServer. Each program that this script starts takes longer than
+# the merge, too: on this way there is nearly none.
+#
+# When anything goes wrong, `ask_server` fails, and nothing was changed. The driver
+# then starts an image for this file alone.
+
+nap=0.01
+naps_in_a_second=100
+
+ask_server() { # a function that prints the options
+	[ "$stay" -gt 0 ] 2> /dev/null || return 1
+	find_image
+	server=$home/local/server
+	if [ -n "${TONEL_MERGE_VM-}${TONEL_MERGE_IMAGE-}" ]; then
+		# shellcheck disable=SC2046
+		set -- "$1" $(printf '%s\n%s' "$vm" "$image" | cksum)
+		server=$server-$2
+	fi
+	started=
+	if ! find_server || ! send_request "$1"; then
+		start_server && send_request "$1" || return 1
+	fi
+	wait_for_answer && return
+	# The image sees that its directory is no longer there, and ends.
+	rm -rf "$box"
+	# One that does not even start would make each file slower.
+	[ -z "$started" ] || : > "$server/broken"
+	return 1
+}
+
+# Set `box` and `pid` to the ones of the image that is there.
+find_server() {
+	{ read -r box < "$server/current" && read -r pid < "$box/pid"; } 2> /dev/null &&
+		kill -0 "$pid" 2> /dev/null
+}
+
+start_server() {
+	[ -n "$vm" ] && [ -f "$image" ] || return 1
+	if [ -e "$server/broken" ]; then
+		[ -n "$(find "$server/broken" -mmin +10)" ] || return 1
+		rm -f "$server/broken"
+	fi
+	mkdir -p "$server" 2> /dev/null
+	remove_dead_servers
+	box=$(mktemp -d "$server/XXXXXX" 2> /dev/null) || return 1
+	started=yes
+	# Nothing of the caller stays open: who reads the output of Git would wait
+	# for this image.
+	(
+		cd "$server" || exit
+		"$vm" --headless "$image" --no-default-preferences \
+			perform MrgCommandServer stayIn:idle: "$box" "$stay" &
+		printf '%s\n' "$!" > "$box/pid"
+	) < /dev/null > /dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+	read -r pid < "$box/pid" && printf '%s\n' "$box" > "$server/current"
+}
+
+remove_dead_servers() {
+	for box in "$server"/*/; do
+		{ read -r pid < "$box/pid"; } 2> /dev/null || continue
+		kill -0 "$pid" 2> /dev/null || rm -rf "$box"
+	done
+}
+
+send_request() {
+	request=$box/$$
+	[ ! -e "$request" ] || return 1
+	{
+		{
+			option command driver
+			option seconds "$limit"
+			"$1"
+			echo end
+		} > "$request.ask"
+	} 2> /dev/null
+}
+
+# The answer comes after some milliseconds. To look for it all the time costs less
+# than one `sleep`, so the first looks have none between them.
+wait_for_answer() {
+	looks=0
+	naps=0
+	while [ ! -s "$request/status" ]; do
+		looks=$((looks + 1))
+		[ $looks -gt 3000 ] || continue
+		naps=$((naps + 1))
+		if ! is_server_there; then
+			[ -s "$request/status" ] || return 1
+			break
+		fi
+		# An image that is ready takes the request at once. One that starts can need
+		# more time. Who deletes the request first, has it.
+		if [ -e "$request.ask" ] && { [ -e "$box/ready" ] && [ $naps -gt $((2 * naps_in_a_second)) ]; }; then
+			rm "$request.ask" 2> /dev/null && return 1
+		fi
+		[ $naps -le $(((limit + 10) * naps_in_a_second)) ] || return 1
+		sleep $nap 2> /dev/null || {
+			nap=1
+			naps_in_a_second=1
+			sleep 1
+		}
+	done
+	read -r status < "$request/status"
+}
+
+is_server_there() {
+	[ -d "$box" ] && kill -0 "$pid" 2> /dev/null || return 1
+	[ $((naps % naps_in_a_second)) -eq 0 ] || return 0
+	# In a container, a process that ended can stay in the list.
+	case $(ps -o stat= -p "$pid" 2> /dev/null) in
+		Z*) return 1 ;;
+	esac
+}
+
 # --- One file, for Git ------------------------------------------------------
+
+driver() {
+	[ $# -ge 5 ] || die 'driver needs the arguments %O %A %B %L %P %S %X %Y'
+	set_absolute "$1"
+	base=$absolute
+	set_absolute "$2"
+	ours=$absolute
+	set_absolute "$3"
+	theirs=$absolute
+	size=$4 path=$5
+	set_label "${6:-}" base
+	base_label=$label
+	set_label "${7:-}" ours
+	ours_label=$label
+	set_label "${8:-}" theirs
+	theirs_label=$label
+	if ask_server driver_options; then
+		answer=$request
+		[ ! -s "$answer/messages" ] || cat "$answer/messages" >&2
+	elif make_work_directory; then
+		answer=$work
+		driver_options > "$work/options"
+		run_image driver
+		status=$?
+	else
+		say 'cannot make a temporary directory'
+		answer=
+		status=202
+	fi
+	if [ "$status" -le 127 ] && [ -f "$answer/result" ]; then
+		result=$answer/result
+		if [ "$status" -gt 0 ]; then
+			style=$(git config merge.conflictStyle)
+			[ ! -f "$result.$style" ] || result=$result.$style
+		fi
+		cat "$result" > "$ours"
+	else
+		[ "$status" -eq 200 ] || say "$path is merged as text, as Git does"
+		merge_as_git
+		status=$?
+	fi
+	[ "$answer" != "${request-no request}" ] || : 2> /dev/null > "$answer/taken"
+	exit "$status"
+}
+
+driver_options() {
+	option path "$path"
+	option base "$base"
+	option ours "$ours"
+	option theirs "$theirs"
+	option size "$size"
+	option base-label "$base_label"
+	option ours-label "$ours_label"
+	option theirs-label "$theirs_label"
+}
+
+# Before Git knew a placeholder, it left it as it is.
+set_label() {
+	case $1 in
+		'' | %[SXY]) label=$2 ;;
+		*) label=$1 ;;
+	esac
+}
+
+set_absolute() {
+	case $1 in
+		/*) absolute=$1 ;;
+		*) absolute=$PWD/$1 ;;
+	esac
+}
 
 # What Git does when it has no driver: its own merge of the lines. This needs no
 # other file than the three that Git gave, so that it works when nothing else does.
 merge_as_git() {
-	case $style in
+	case $(git config merge.conflictStyle) in
 		diff3) set -- --diff3 ;;
 		zdiff3) set -- --zdiff3 ;;
 		*) set -- ;;
@@ -109,54 +314,6 @@ merge_as_git() {
 	# These are no files of text. Git keeps ours, and says there is a conflict.
 	[ "$status" -le 127 ] || return 1
 	return "$status"
-}
-
-# Before Git knew a placeholder, it left it as it is.
-label() {
-	case $1 in
-		'' | %[SXY]) printf '%s' "$2" ;;
-		*) printf '%s' "$1" ;;
-	esac
-}
-
-absolute() {
-	case $1 in
-		/*) printf '%s' "$1" ;;
-		*) printf '%s/%s' "$PWD" "$1" ;;
-	esac
-}
-
-driver() {
-	[ $# -ge 5 ] || die 'driver needs the arguments %O %A %B %L %P %S %X %Y'
-	base=$1 ours=$2 theirs=$3 size=$4 path=$5
-	base_label=$(label "${6:-}" base)
-	ours_label=$(label "${7:-}" ours)
-	theirs_label=$(label "${8:-}" theirs)
-	style=$(git config merge.conflictStyle)
-	if ! make_work_directory; then
-		say 'cannot make a temporary directory'
-		say "$path is merged as text, as Git does"
-		merge_as_git
-		exit $?
-	fi
-	option path "$path"
-	option base "$(absolute "$base")"
-	option ours "$(absolute "$ours")"
-	option theirs "$(absolute "$theirs")"
-	option size "$size"
-	option style "$style"
-	option base-label "$base_label"
-	option ours-label "$ours_label"
-	option theirs-label "$theirs_label"
-	run_image driver
-	status=$?
-	if [ "$status" -le 127 ] && [ -f "$work/result" ]; then
-		cat "$work/result" > "$ours"
-		exit "$status"
-	fi
-	[ "$status" -eq 200 ] || say "$path is merged as text, as Git does"
-	merge_as_git
-	exit $?
 }
 
 # --- All the files of a merge -----------------------------------------------
@@ -289,12 +446,14 @@ resolve() {
 	if tree=$(merge_tree ${git_base:+--merge-base="$git_base"} HEAD "$theirs"); then
 		extract "$tree" git
 	fi
-	option root "$top"
-	option favor "$favor"
-	option style "$(git config merge.conflictStyle)"
-	option base-label "$(git rev-parse --short "$base")"
-	option ours-label HEAD
-	option theirs-label "$(git log -1 --format='%h (%s)' "$theirs")"
+	{
+		option root "$top"
+		option favor "$favor"
+		option style "$(git config merge.conflictStyle)"
+		option base-label "$(git rev-parse --short "$base")"
+		option ours-label HEAD
+		option theirs-label "$(git log -1 --format='%h (%s)' "$theirs")"
+	} > "$work/options"
 	if ! run_image resolve || [ ! -f "$work/actions" ]; then
 		die 'nothing is changed'
 	fi
@@ -325,9 +484,12 @@ install() {
 	vm=$(command -v "$vm") || die 'install needs --vm, with the program that runs an image'
 	[ -f "$image" ] || die 'install needs --image, with a Pharo image'
 	mkdir -p "$home/local"
-	vm=$(absolute "$vm")
+	set_absolute "$vm"
+	vm=$absolute
 	new=$home/local/tonel-merge
 	rm -f "$settings"
+	# The images that stay see this, and end.
+	rm -rf "$home/local/server"*
 	cp "$image" "$new.image"
 	cp "${image%.image}.changes" "$new.changes"
 	cp "$(dirname "$image")"/*.sources "$home/local/" 2> /dev/null
@@ -366,10 +528,7 @@ Foo >> b [ ^ %s ]
 		printf "$class" 1 2 > "$work/B"
 		printf "$class" 2 2 > "$work/expected"
 	}
-	option path Foo.class.st
-	option base O
-	option ours A
-	option theirs B
+	printf 'path=Foo.class.st\nbase=O\nours=A\ntheirs=B\n' > "$work/options"
 	run_image driver || die 'the image does not work'
 	cmp -s "$work/result" "$work/expected" || die 'the image gives a wrong merge'
 	say 'the image works'

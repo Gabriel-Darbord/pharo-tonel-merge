@@ -8,93 +8,9 @@
 # the tool fails, they must be what Git makes without it.
 set -u
 
-home=$(cd "$(dirname "$0")/.." && pwd -P)
-tool=$home/bin/tonel-merge
-place=$(mktemp -d "${TMPDIR:-/tmp}/check-git.XXXXXX")
-place=$(cd "$place" && pwd -P)
-trap 'rm -rf "$place"' EXIT
-failures=0
-checks=0
-
-# No setting of the person who runs this counts.
-GIT_CONFIG_GLOBAL=$place/config
-GIT_CONFIG_SYSTEM=/dev/null
-GIT_EDITOR=true
-export GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM GIT_EDITOR
-git config --global user.name Test
-git config --global user.email test@example.org
-git config --global init.defaultBranch main
-git config --global merge.tonel.name 'Merge Pharo code by methods'
-git config --global merge.tonel.driver "'$tool' driver %O %A %B %L %P %S %X %Y"
+# shellcheck source=scripts/repositories.sh
+. "$(dirname "$0")/repositories.sh"
 cp "$GIT_CONFIG_GLOBAL" "$place/config.before"
-
-begin() {
-	name=$1
-	repository="$place/$(printf '%s' "$name" | tr ' ' '-')"
-	git init -q "$repository"
-	cd "$repository" || exit 1
-	echo '*.st merge=tonel' > .gitattributes
-}
-
-is() { # what, expected, actual
-	checks=$((checks + 1))
-	[ "$2" = "$3" ] && return
-	failures=$((failures + 1))
-	printf 'FAILED %s: %s\n--- expected\n%s\n--- actual\n%s\n' "$name" "$1" "$2" "$3"
-}
-
-has() { # what, part, whole
-	checks=$((checks + 1))
-	case $3 in *"$2"*) return ;; esac
-	failures=$((failures + 1))
-	printf 'FAILED %s: %s\n--- expected a part\n%s\n--- actual\n%s\n' "$name" "$1" "$2" "$3"
-}
-
-commit() {
-	git add -A
-	git commit -q -m "$1"
-}
-
-# class <name> <package> [<selector> <body>]...
-class() {
-	printf "Class {\n\t#name : '%s',\n\t#superclass : 'Object',\n\t#category : '%s',\n\t#package : '%s'\n}\n" "$1" "$2" "$2"
-	class_name=$1
-	protocol=all
-	shift 2
-	methods "$@"
-}
-
-extension() {
-	printf "Extension { #name : '%s' }\n" "$1"
-	class_name=$1
-	protocol="*$2"
-	shift 2
-	methods "$@"
-}
-
-methods() {
-	while [ $# -gt 0 ]; do
-		printf "\n{ #category : '%s' }\n%s >> %s [\n\n\t%s\n]\n" "$protocol" "$class_name" "$1" "$2"
-		shift 2
-	done
-}
-
-put() { # path, and the text comes from the input
-	mkdir -p "$(dirname "$1")"
-	cat > "$1"
-}
-
-# Two branches from one commit: `ours`, which is checked out, and `theirs`.
-branches() { # functions that write the files of the three versions
-	"$1"
-	commit base
-	git checkout -q -b theirs
-	"$3"
-	commit theirs
-	git checkout -q -b ours main
-	"$2"
-	commit ours
-}
 
 # --- The driver
 
@@ -212,13 +128,18 @@ as_git changed_base changed_ours changed_theirs
 has 'message' 'there is no image' "$(cat output)"
 unset TONEL_MERGE_IMAGE
 
+# The image that stays needs no temporary directory.
 begin 'no temporary directory'
+stay=${TONEL_MERGE_STAY-}
+TONEL_MERGE_STAY=0
+export TONEL_MERGE_STAY
 real_directory=${TMPDIR-}
 TMPDIR=$place/none
 export TMPDIR
 as_git changed_base changed_ours changed_theirs
 has 'message' 'cannot make a temporary directory' "$(cat output)"
 if [ -n "$real_directory" ]; then TMPDIR=$real_directory; else unset TMPDIR; fi
+if [ -n "$stay" ]; then TONEL_MERGE_STAY=$stay; else unset TONEL_MERGE_STAY; fi
 
 begin 'an image that crashes'
 printf '#!/bin/sh\necho broken >&2\nkill -SEGV $$\n' > "$place/crash"
@@ -408,5 +329,4 @@ has 'message' 'Git is not in a merge' "$(cat output)"
 begin 'configuration'
 is 'configuration' "$(cat "$place/config.before")" "$(cat "$GIT_CONFIG_GLOBAL")"
 
-echo "$checks checks, $failures failures"
-[ "$failures" -eq 0 ]
+report

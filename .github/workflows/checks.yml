@@ -64,3 +64,9 @@ jobs:
         run: cat local/install.log
       - name: Merge, rebase, cherry-pick and revert
         run: scripts/check-git.sh
+      - name: The same, with an image for each file
+        run: scripts/check-git.sh
+        env:
+          TONEL_MERGE_STAY: 0
+      - name: Break the image that stays
+        run: scripts/check-staying-image.sh
