@@ -19,7 +19,8 @@ Class {
 	#instVars : [
 		'result',
 		'unchanged',
-		'projectPackages'
+		'projectPackages',
+		'implementors'
 	],
 	#category : 'TonelMerge-Warnings',
 	#package : 'TonelMerge',
@@ -95,7 +96,7 @@ MrgMergedLookup >> imageImplements: aSelector [
 MrgMergedLookup >> implementorsOf: aSelector [
 	"In the project."
 
-	^ (result implementorsOf: aSelector) , (self unchangedImplementorsOf: aSelector)
+	^ implementors at: aSelector ifAbsentPut: [ (result implementorsOf: aSelector) , (self unchangedImplementorsOf: aSelector) ]
 ]
 
 { #category : 'testing' }
@@ -241,6 +242,7 @@ MrgMergedLookup >> setResult: aVersionCode unchanged: unchangedFiles paths: path
 
 	result := aVersionCode.
 	unchanged := unchangedFiles.
+	implementors := Dictionary new.
 	projectPackages := paths collect: [ :path | (path copyUpToLast: $/) copyAfterLast: $/ ] as: Set
 ]
 

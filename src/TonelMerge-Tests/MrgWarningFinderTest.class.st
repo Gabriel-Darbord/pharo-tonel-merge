@@ -448,6 +448,52 @@ MrgWarningFinderTest >> testCallToSuper [
 ]
 
 { #category : 'tests - methods' }
+MrgWarningFinderTest >> testCallToSuperAndTheyCallSelf [
+	"Their class can be abstract now, so their message to `self` is right. It does not make the one to `super` right."
+
+	self theyRemoveBorder.
+	self
+		putClass: 'Shape'
+		superclass: 'Object'
+		variables: #( 'width' 'Default' )
+		methods: {
+				('area' -> '^ self edgeLine * 2').
+				('zork' -> '^ 0') }
+		in: theirs.
+	self weAdd: '^ super edgeLine'.
+	self assertWarnings:
+		{ 'Shapes/Box.class.st:10: Box>>#added calls #edgeLine, and they removed Shape>>#edgeLine from Shapes/Shape.class.st' }.
+	self weAdd: '^ self edgeLine'.
+	self
+		putExtensionOf: 'Box'
+		selector: 'edgeLine'
+		body: '^ 5'
+		in: unchanged.
+	self assertSilent
+]
+
+{ #category : 'tests - methods' }
+MrgWarningFinderTest >> testCallToSuperInTheSameMethod [
+	"The override does not help: `super` never finds a method of a subclass."
+
+	self theyRemoveBorder.
+	self
+		putClass: 'Box'
+		superclass: 'Shape'
+		variables: #(  )
+		methods: { ('edgeLine' -> '^ super edgeLine + 1') }
+		in: ours.
+	self assertWarnings:
+		{ 'Shapes/Box.class.st:10: Box>>#edgeLine calls #edgeLine, and they removed Shape>>#edgeLine from Shapes/Shape.class.st' }.
+	self
+		putExtensionOf: 'Object'
+		selector: 'edgeLine'
+		body: '^ 5'
+		in: unchanged.
+	self assertSilent
+]
+
+{ #category : 'tests - methods' }
 MrgWarningFinderTest >> testCallToTheClassOfSelf [
 
 	| method |
@@ -494,6 +540,25 @@ MrgWarningFinderTest >> testSymbolIsNoCall [
 	self theyRemoveBorder.
 	self weAdd: '^ self perform: #edgeLine'.
 	self assertSilent
+]
+
+{ #category : 'tests' }
+MrgWarningFinderTest >> testUnchangedFileIsReadOnce [
+	"A project can have thousands of them, and each search looks at all."
+
+	| texts files count |
+	texts := base copyWith: 'Bad.class.st' -> 'Class edgeLine side'.
+	count := 0.
+	files := MrgUnchangedFiles paths: texts keys read: [ :path |
+			         count := count + 1.
+			         texts at: path ].
+	self assert: (files filesWith: 'edgeLine') size equals: 1.
+	self assert: (files filesWith: 'side') size equals: 1.
+	self assert: (files filesWith: 'zork') first value identicalTo: (files filesWith: 'edgeLine') first value.
+	self assert: (files definitionOf: 'Shape') identicalTo: (files filesWith: 'zork') first value definition.
+	self assert: (files definitionOf: 'Bad') isNil.
+	self assert: (files definitionOf: 'Nobody') isNil.
+	self assert: count equals: texts size
 ]
 
 { #category : 'tests - classes' }

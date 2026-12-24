@@ -3,7 +3,7 @@ I look for what is wrong in a merge that has no conflict there: one side removed
 
 I only say what is certain enough. The other side had what was removed, the side that removed it does not use it any more, and nobody else has it:
 
-- a message to `self`, to `super`, to `self class` or to a class is looked up from this class, with `MrgMergedLookup`. I am silent when a class above is not known, and when a subclass has the method;
+- a message to `self`, to `super`, to `self class` or to a class is looked up from this class, with `MrgMergedLookup`. I am silent when a class above is not known, and when a subclass has the method. A message to `super` never reaches a subclass, so there I do not look at them;
 - any other message can go to any object. I am silent when any class has a method with this selector, in the project or in this image;
 - a class is wrong when neither the project nor this image has one with this name;
 - a variable is wrong when no class above has it now. `MrgPackageMerge` makes a conflict of this one, so I find it only in a result that somebody else made.
@@ -32,7 +32,8 @@ Class {
 		'unchanged',
 		'lookup',
 		'reader',
-		'warnings'
+		'warnings',
+		'receivers'
 	],
 	#category : 'TonelMerge-Warnings',
 	#package : 'TonelMerge',
@@ -127,13 +128,13 @@ MrgWarningFinder >> checkUsesOfClass: aName removedBy: aSide [
 MrgWarningFinder >> does: aSide send: aSelector to: aReceiver [
 	"Answer whether the side still sends this message. Then it knows somebody who understands it, or it was wrong before the merge. When there is no receiver, any will do."
 
-	| code senders |
-	code := sides side: aSide.
-	senders := (code sendersOf: aSelector) collect: [ :key | key -> (code methodAt: key) ].
-	senders := senders asArray , (self unchangedMethodsWith: aSelector keywords first) asArray.
-	^ senders anySatisfy: [ :each |
-			  ((MrgMethodCode on: each value source) messagesNamed: aSelector) anySatisfy: [ :message |
-				  aReceiver isNil or: [ (self receiverOf: message in: each key) = aReceiver ] ] ]
+	| known |
+	known := receivers
+		         at: {
+				         aSide.
+				         aSelector }
+		         ifAbsentPut: [ self receiversOf: aSelector by: aSide ].
+	^ aReceiver ifNil: [ known isNotEmpty ] ifNotNil: [ known includes: aReceiver ]
 ]
 
 { #category : 'testing' }
@@ -201,10 +202,18 @@ MrgWarningFinder >> findVariablesRemovedBy: aSide [
 
 { #category : 'testing' }
 MrgWarningFinder >> hasSubclassOf: aReceiver with: aSelector [
-	"Then the class can be abstract, and wait for the method of its subclass."
+	"Then the class can be abstract, and wait for the method of its subclass. A message to `super` never finds that one."
 
+	aReceiver third ifTrue: [ ^ false ].
 	^ (lookup implementorsOf: aSelector) anySatisfy: [ :key |
 		  key second = aReceiver second and: [ lookup is: key first below: aReceiver first ] ]
+]
+
+{ #category : 'initialization' }
+MrgWarningFinder >> initialize [
+
+	super initialize.
+	receivers := Dictionary new
 ]
 
 { #category : 'testing' }
@@ -295,21 +304,27 @@ MrgWarningFinder >> otherThan: aSide [
 { #category : 'private' }
 MrgWarningFinder >> receiverNamed: aName in: aKey [
 
-	aName = 'self' ifTrue: [ ^ aKey first: 2 ].
+	aName = 'self' ifTrue: [
+			^ {
+				  aKey first.
+				  aKey second.
+				  false } ].
 	aName = 'super' ifTrue: [
 			^ (lookup superclassNameOf: aKey first) ifNotNil: [ :name |
 					  {
 						  name.
-						  aKey second } ] ].
+						  aKey second.
+						  true } ] ].
 	^ (aName first isUppercase and: [ (lookup definitionOf: aName) isNotNil ]) ifTrue: [
 			  {
 				  aName.
-				  true } ]
+				  true.
+				  false } ]
 ]
 
 { #category : 'private' }
 MrgWarningFinder >> receiverOf: aMessage in: aKey [
-	"The class whose method the message finds, and whether it is a method of the class side. It is nil when I cannot know it."
+	"The class whose method the message finds, whether it is a method of the class side, and whether the message is for `super`. It is nil when I cannot know it."
 
 	| receiver |
 	receiver := aMessage receiver.
@@ -317,7 +332,22 @@ MrgWarningFinder >> receiverOf: aMessage in: aKey [
 	^ ((self isClassOfSelf: receiver) and: [ aKey second not ]) ifTrue: [
 			  {
 				  aKey first.
-				  true } ]
+				  true.
+				  false } ]
+]
+
+{ #category : 'private' }
+MrgWarningFinder >> receiversOf: aSelector by: aSide [
+	"The receivers of all the messages with this selector that the side sends: see `receiverOf:in:`."
+
+	| code senders found |
+	code := sides side: aSide.
+	senders := (code sendersOf: aSelector) collect: [ :key | key -> (code methodAt: key) ].
+	found := Set new.
+	senders asArray , (self unchangedMethodsWith: aSelector keywords first) asArray do: [ :each |
+			((MrgMethodCode on: each value source) messagesNamed: aSelector) do: [ :message |
+				found add: (self receiverOf: message in: each key) ] ].
+	^ found
 ]
 
 { #category : 'initialization' }

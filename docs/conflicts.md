@@ -142,9 +142,10 @@ certain enough. There is none when:
 - the use was there on the side that removed the thing, or that side still uses it
   somewhere. It was wrong before, or it is right for a reason that the tool does
   not see;
-- somebody still has the method. For a message to `self`, `super`, `self class` or a
-  class, this is a class above, or a subclass. For any other message, it is any
-  class of the project or of the Pharo image that merges;
+- somebody still has the method. For a message to `self`, `self class` or a class,
+  this is a class above, or a subclass. For a message to `super`, it is only a class
+  above. For any other message, it is any class of the project or of the Pharo image
+  that merges;
 - a class above is not in the project nor in the image that merges. For a message
   to `self`, any class that has the method is then enough;
 - the class is in the image that merges, or a class above still has the variable;

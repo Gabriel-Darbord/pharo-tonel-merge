@@ -1,5 +1,5 @@
 "
-I am the Tonel files of a project that no side of a merge changed. They are not merged, but they say what a class inherits, and who else has a method with some selector. I read a file only when somebody needs it.
+I am the Tonel files of a project that no side of a merge changed. They are not merged, but they say what a class inherits, and who else has a method with some selector. A project can have thousands of them, so I read a file only when somebody needs it, and I keep what I found.
 
 ```smalltalk
 | texts files |
@@ -15,7 +15,10 @@ Class {
 	#instVars : [
 		'paths',
 		'reader',
-		'texts'
+		'texts',
+		'files',
+		'filesByString',
+		'pathsByName'
 	],
 	#category : 'TonelMerge-Files',
 	#package : 'TonelMerge',
@@ -33,25 +36,45 @@ MrgUnchangedFiles class >> paths: aCollection read: aBlock [
 MrgUnchangedFiles >> definitionOf: aName [
 	"The definition of the class or the trait, or nil when I do not find it or cannot read it."
 
-	^ (self textOfClass: aName) ifNotNil: [ :text |
-			  [ (MrgTonelFile readFrom: text) definition ]
-				  on: MrgTonelError
-				  do: [ :error | nil ] ]
+	^ (self pathOfClass: aName) ifNotNil: [ :path | (self fileAt: path) ifNotNil: [ :file | file definition ] ]
+]
+
+{ #category : 'private' }
+MrgUnchangedFiles >> fileAt: aPath [
+	"It is nil when the file is no longer there, or cannot be read."
+
+	^ files at: aPath ifAbsentPut: [
+			  (self textAt: aPath) ifNotNil: [ :text |
+					  [ MrgTonelFile readFrom: text ]
+						  on: MrgTonelError
+						  do: [ :error | nil ] ] ]
 ]
 
 { #category : 'accessing' }
 MrgUnchangedFiles >> filesWith: aString [
 	"The files with this text in them, each as path -> file. A file that I cannot read is left out."
 
+	^ filesByString at: aString ifAbsentPut: [ self findFilesWith: aString ]
+]
+
+{ #category : 'private' }
+MrgUnchangedFiles >> findFilesWith: aString [
+
 	| found |
 	found := OrderedCollection new.
 	paths do: [ :path |
 			(self textAt: path) ifNotNil: [ :text |
-					(text includesSubstring: aString) ifTrue: [
-							[ found add: path -> (MrgTonelFile readFrom: text) ]
-								on: MrgTonelError
-								do: [ :error | error return ] ] ] ].
+				(text includesSubstring: aString) ifTrue: [ (self fileAt: path) ifNotNil: [ :file | found add: path -> file ] ] ] ].
 	^ found
+]
+
+{ #category : 'private' }
+MrgUnchangedFiles >> pathOfClass: aName [
+	"Tonel names the file as the class."
+
+	| names |
+	names := self pathsByName.
+	^ names at: aName , '.class.st' ifAbsent: [ names at: aName , '.trait.st' ifAbsent: [ nil ] ]
 ]
 
 { #category : 'accessing' }
@@ -60,12 +83,25 @@ MrgUnchangedFiles >> paths [
 	^ paths
 ]
 
+{ #category : 'private' }
+MrgUnchangedFiles >> pathsByName [
+
+	^ pathsByName ifNil: [
+			  pathsByName := Dictionary new.
+			  paths do: [ :path | pathsByName at: (path copyAfterLast: $/) ifAbsentPut: path ].
+			  "A file that is in no package is the last choice. For it, the name above is empty."
+			  paths reject: [ :path | path includes: $/ ] thenDo: [ :path | pathsByName at: path ifAbsentPut: path ].
+			  pathsByName ]
+]
+
 { #category : 'initialization' }
 MrgUnchangedFiles >> setPaths: aCollection reader: aBlock [
 
 	paths := aCollection.
 	reader := aBlock.
-	texts := Dictionary new
+	texts := Dictionary new.
+	files := Dictionary new.
+	filesByString := Dictionary new
 ]
 
 { #category : 'private' }
@@ -79,5 +115,5 @@ MrgUnchangedFiles >> textAt: aPath [
 MrgUnchangedFiles >> textOfClass: aName [
 	"The file that defines the class or the trait, or nil."
 
-	^ (MrgPackageFiles pathOfClass: aName in: paths) ifNotNil: [ :path | self textAt: path ]
+	^ (self pathOfClass: aName) ifNotNil: [ :path | self textAt: path ]
 ]
