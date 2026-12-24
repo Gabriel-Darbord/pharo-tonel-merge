@@ -127,4 +127,7 @@ In the merges of the four repositories that were done again (see
 - both sides moved one method to two different files. Git keeps both, so the
   method is there twice. Here it is a conflict;
 - one side added a `^` before the last statement of a method, and the other
-  added a statement after it. Git puts both together. Here it is a conflict.
+  added a statement after it. Git puts both together. Here it is a conflict;
+- one side removed a variable, and the other added subclasses that use it. Git
+  puts both together, and the new methods use a variable that is not there. Here
+  `resolve` leaves a conflict.
