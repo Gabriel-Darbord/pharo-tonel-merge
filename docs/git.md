@@ -169,6 +169,23 @@ one cannot even start, the driver does not try again for ten minutes.
 
 `TONEL_MERGE_STAY=0` is the way without it: one image for each file.
 
+## On Windows
+
+Use *Git Bash*, the shell of Git for Windows, to run `install` and the other
+commands. Git itself can be called from any terminal: it runs the driver with this
+shell.
+
+Give `PharoConsole.exe` to `--vm`, and not `Pharo.exe`:
+
+```sh
+bin/tonel-merge install --vm 'C:\Pharo\vm\PharoConsole.exe' --image 'C:\Pharo\Pharo.image'
+```
+
+On Windows, two images cannot have the same file of changes open at the same time,
+unless it is read-only. `install` makes the one of its copy read-only. When you give
+an image of your own with `TONEL_MERGE_IMAGE`, do it yourself:
+`chmod a-w Pharo.changes`.
+
 ## How long it takes
 
 These are the seconds for a whole `git merge`, on a laptop that was busy with

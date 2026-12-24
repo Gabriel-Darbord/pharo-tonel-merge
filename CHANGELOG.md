@@ -20,4 +20,4 @@
   the result.
 - `MrgTextMerge`, `MrgLineDiff` and `MrgPatch` merge, compare and patch text,
   with the results of Git.
-- Pharo 13, 14 and 15 are supported.
+- Pharo 13, 14 and 15 are supported, on macOS, Linux and Windows.

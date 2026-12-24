@@ -55,6 +55,10 @@ This one breaks the image that stays: it kills it in the middle of a file, remov
 its directory, stops a rebase, and so on. Each time, the files must be what the
 driver makes without such an image. Then it waits for all the images to end.
 
+On Windows, it leaves out what the system does not have: to pause a process, to stop
+a rebase with Ctrl-C, and to take away the right to write in a directory. The job
+for Windows runs all the other checks, and the tests of the packages.
+
 ```sh
 scripts/check-iceberg.sh
 ```
@@ -93,6 +97,10 @@ It checks that:
 committed. `writeReportsIn:` writes a file for each difference. A difference is
 not a fault: people also change other things in a merge, and they sometimes lose
 a change. Someone has to look.
+
+**Real warnings.** After a merge of the history, `tonel-merge warn <merge commit>`
+says what is wrong in what people committed. The commits that come next show if a
+warning is right: people repair the call, or put the method back.
 
 These histories were done again completely:
 

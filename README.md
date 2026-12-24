@@ -48,7 +48,7 @@ conflict. When it fails, for any reason, the file is merged as Git alone would.
 ## Install it for Git
 
 You need Git, a Pharo 13, 14 or 15 image, and its virtual machine. On macOS or
-Linux:
+Linux, or on Windows in *Git Bash*, the shell of Git for Windows:
 
 ```sh
 git clone https://github.com/Gabriel-Darbord/pharo-tonel-merge.git
@@ -56,7 +56,8 @@ pharo-tonel-merge/bin/tonel-merge install --vm /path/to/pharo --image /path/to/P
 ```
 
 The image is copied: yours does not change. The command ends with the lines to
-give to Git. It does not change your configuration by itself.
+give to Git. It does not change your configuration by itself. On Windows, the
+virtual machine is `PharoConsole.exe`: see [On Windows](docs/git.md#on-windows).
 
 **For all your repositories**, tell Git once what the driver is, with the
 lines that `install` printed:
@@ -100,7 +101,6 @@ Pharo](docs/library.md) shows the objects behind it.
   text.
 - In Git it never commits, and it does not load the result in an image. Only the
   window for Iceberg does this, when you push its button.
-- It was not tried on Windows.
 
 ## And Iceberg?
 
