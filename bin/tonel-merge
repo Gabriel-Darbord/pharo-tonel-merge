@@ -1,0 +1,389 @@
+#!/bin/sh
+# Merge Pharo code by methods, from Git.
+#
+#   tonel-merge install --vm <pharo> --image <file.image>
+#   tonel-merge check
+#   tonel-merge driver <base> <ours> <theirs> <marker size> <path> [<labels>]
+#   tonel-merge resolve [--ours | --theirs]
+#
+# docs/git.md describes the commands. The merge itself is done by a Pharo image:
+# this script gives it files, and does what is about Git.
+set -u
+
+script=$0
+while [ -L "$script" ]; do
+	link=$(readlink "$script")
+	case $link in
+		/*) script=$link ;;
+		*) script=$(dirname "$script")/$link ;;
+	esac
+done
+home=$(cd "$(dirname "$script")/.." && pwd -P)
+settings=$home/local/settings
+limit=${TONEL_MERGE_TIMEOUT:-30}
+work=
+
+say() {
+	printf 'tonel-merge: %s\n' "$*" >&2
+}
+
+die() {
+	say "$*"
+	exit 2
+}
+
+make_work_directory() {
+	work=$(mktemp -d "${TMPDIR:-/tmp}/tonel-merge.XXXXXX") || return 1
+	work=$(cd "$work" && pwd -P)
+	trap 'rm -rf "$work"' EXIT
+	trap 'exit 129' HUP
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+}
+
+setting() {
+	[ -f "$settings" ] && sed -n "s/^$1=//p" "$settings"
+}
+
+# Write a line of the options for the image. An empty value is left out.
+option() {
+	[ -z "$2" ] || printf '%s=%s\n' "$1" "$2" >> "$work/options"
+}
+
+# Run a command of the image on the work directory. The status is the one of
+# the command, or more than 127 when the image did not do its work.
+run_image() {
+	vm=${TONEL_MERGE_VM:-$(setting vm)}
+	image=${TONEL_MERGE_IMAGE:-$(setting image)}
+	if [ -z "$vm" ] || [ -z "$image" ]; then
+		say "it is not installed: run '$home/bin/tonel-merge install'"
+		return 202
+	fi
+	if [ ! -f "$image" ]; then
+		say "there is no image $image"
+		return 202
+	fi
+	"$vm" --headless "$image" --no-default-preferences \
+		perform MrgCommandLine run:in:seconds: "$1" "$work" "$limit" \
+		< /dev/null > "$work/messages" 2> "$work/errors" &
+	running=$!
+	# The image has its own time limit. This one is for an image that does not start.
+	(
+		sleep $((limit + 10)) &
+		trap 'kill $! 2> /dev/null; exit' TERM
+		wait $!
+		kill -9 "$running"
+	) > /dev/null 2>&1 &
+	guard=$!
+	wait "$running" 2> /dev/null
+	image_status=$?
+	kill "$guard" 2> /dev/null
+	wait "$guard" 2> /dev/null
+	[ ! -s "$work/messages" ] || cat "$work/messages" >&2
+	if [ "$image_status" -gt 127 ] && [ "$image_status" -ne 200 ]; then
+		say "the Pharo image failed, with the status $image_status"
+		head -n 5 "$work/errors" >&2
+	fi
+	return "$image_status"
+}
+
+# --- One file, for Git ------------------------------------------------------
+
+# What Git does when it has no driver: its own merge of the lines. This needs no
+# other file than the three that Git gave, so that it works when nothing else does.
+merge_as_git() {
+	case $style in
+		diff3) set -- --diff3 ;;
+		zdiff3) set -- --zdiff3 ;;
+		*) set -- ;;
+	esac
+	set -- "$@" --marker-size="$size" -L "$ours_label" -L "$base_label" -L "$theirs_label"
+	# Only a recent Git has the first option. Its merges use this algorithm. When
+	# Git cannot do the merge, it does not touch the file.
+	git merge-file --diff-algorithm=histogram "$@" "$ours" "$base" "$theirs" 2> /dev/null
+	status=$?
+	if [ "$status" -gt 127 ]; then
+		git merge-file "$@" "$ours" "$base" "$theirs"
+		status=$?
+	fi
+	# These are no files of text. Git keeps ours, and says there is a conflict.
+	[ "$status" -le 127 ] || return 1
+	return "$status"
+}
+
+# Before Git knew a placeholder, it left it as it is.
+label() {
+	case $1 in
+		'' | %[SXY]) printf '%s' "$2" ;;
+		*) printf '%s' "$1" ;;
+	esac
+}
+
+absolute() {
+	case $1 in
+		/*) printf '%s' "$1" ;;
+		*) printf '%s/%s' "$PWD" "$1" ;;
+	esac
+}
+
+driver() {
+	[ $# -ge 5 ] || die 'driver needs the arguments %O %A %B %L %P %S %X %Y'
+	base=$1 ours=$2 theirs=$3 size=$4 path=$5
+	base_label=$(label "${6:-}" base)
+	ours_label=$(label "${7:-}" ours)
+	theirs_label=$(label "${8:-}" theirs)
+	style=$(git config merge.conflictStyle)
+	if ! make_work_directory; then
+		say 'cannot make a temporary directory'
+		say "$path is merged as text, as Git does"
+		merge_as_git
+		exit $?
+	fi
+	option path "$path"
+	option base "$(absolute "$base")"
+	option ours "$(absolute "$ours")"
+	option theirs "$(absolute "$theirs")"
+	option size "$size"
+	option style "$style"
+	option base-label "$base_label"
+	option ours-label "$ours_label"
+	option theirs-label "$theirs_label"
+	run_image driver
+	status=$?
+	if [ "$status" -le 127 ] && [ -f "$work/result" ]; then
+		cat "$work/result" > "$ours"
+		exit "$status"
+	fi
+	[ "$status" -eq 200 ] || say "$path is merged as text, as Git does"
+	merge_as_git
+	exit $?
+}
+
+# --- All the files of a merge -----------------------------------------------
+
+# Set the three versions of what Git is doing now: `base`, `theirs`, and HEAD.
+find_merge() {
+	empty=$(git hash-object -t tree /dev/null)
+	git_base=
+	if theirs=$(git rev-parse -q --verify MERGE_HEAD); then
+		[ "$(wc -l < "$(git rev-parse --git-path MERGE_HEAD)")" -eq 1 ] ||
+			die 'this merge has more than two sides'
+		# Git writes the common ancestors one by one on a line.
+		# shellcheck disable=SC2046
+		set -- $(git merge-base --all HEAD "$theirs")
+		case $# in
+			0) base=$empty ;;
+			1) base=$1 ;;
+			2) base=$(merge_tree "$1" "$2") || die 'cannot merge the two common ancestors' ;;
+			*) die "this merge has $# common ancestors" ;;
+		esac
+	elif theirs=$(git rev-parse -q --verify CHERRY_PICK_HEAD); then
+		base=$(parent_of "$theirs") || exit 2
+		git_base=$base
+	elif base=$(git rev-parse -q --verify REVERT_HEAD); then
+		theirs=$(parent_of "$base") || exit 2
+		git_base=$base
+	elif theirs=$(git rev-parse -q --verify REBASE_HEAD); then
+		base=$(parent_of "$theirs") || exit 2
+		git_base=$base
+	else
+		die 'Git is not in a merge, a cherry-pick, a revert or a rebase'
+	fi
+}
+
+parent_of() {
+	# shellcheck disable=SC2046
+	set -- $(git rev-list --parents -n 1 "$1")
+	case $# in
+		1) printf '%s\n' "$empty" ;;
+		2) printf '%s\n' "$2" ;;
+		*) die "$1 is a merge: which side to compare with is not known" ;;
+	esac
+}
+
+# Print the tree that Git makes without this driver.
+merge_tree() {
+	git -c merge.tonel.driver='git merge-file --diff-algorithm=histogram --marker-size=%L %A %O %B' \
+		merge-tree --write-tree --no-messages "$@" > "$work/tree" 2> /dev/null
+	[ $? -le 1 ] && [ -s "$work/tree" ] && head -n 1 "$work/tree"
+}
+
+changed() {
+	git -c core.quotePath=false diff --name-only --no-renames "$1" "$2" -- '*.st'
+}
+
+# Write the changed files of a tree in a directory, as Git would check them out.
+extract() {
+	mkdir -p "$work/$2"
+	(
+		GIT_INDEX_FILE=$work/index
+		export GIT_INDEX_FILE
+		git read-tree "$1" &&
+			git -c core.quotePath=false ls-files -- '*.st' > "$work/there"
+		grep -Fxf "$work/paths" "$work/there" |
+			git -c core.quotePath=false checkout-index -q --prefix="$work/$2/" --stdin
+	)
+}
+
+# Tell the index that the three versions of this file are not merged.
+# shellcheck disable=SC2030,SC2031
+mark_conflict() {
+	nothing=$(git hash-object --stdin < /dev/null | tr '0-9a-f' '0')
+	printf '%s\n' "$1" | {
+		IFS=$tab read -r merged_path base_path ours_path theirs_path
+		printf '0 %s\t%s\n' "$nothing" "$merged_path"
+		stage "$base" "$base_path" 1
+		stage HEAD "$ours_path" 2
+		stage "$theirs" "$theirs_path" 3
+	} | git update-index --index-info
+}
+
+# shellcheck disable=SC2031
+stage() {
+	[ "$2" = - ] || git -c core.quotePath=false ls-tree "$1" -- "$2" | {
+		read -r mode _ object _ &&
+			printf '%s %s %s\t%s\n' "$mode" "$object" "$3" "$merged_path"
+	}
+}
+
+apply_actions() {
+	while IFS= read -r action; do
+		path=${action#* }
+		case ${action%% *} in
+			write)
+				mkdir -p "$(dirname "$path")"
+				cat "$work/files/$path" > "$path"
+				;;
+			remove)
+				rm -f "$path"
+				rmdir -p "$(dirname "$path")" 2> /dev/null
+				;;
+			resolved) git update-index --add --remove -- "$path" ;;
+			conflict) mark_conflict "$path" ;;
+			edited) say "$path was changed after the merge, and is left as it is" ;;
+		esac
+	done < "$work/actions"
+}
+
+resolve() {
+	favor=
+	case ${1:-} in
+		'') ;;
+		--ours) favor=ours ;;
+		--theirs) favor=theirs ;;
+		*) die "resolve does not know $1" ;;
+	esac
+	tab=$(printf '\t')
+	top=$(git rev-parse --show-toplevel) || exit 2
+	cd "$top" || exit 2
+	make_work_directory || die 'cannot make a temporary directory'
+	find_merge
+	{
+		changed "$base" HEAD
+		changed "$base" "$theirs"
+	} | sort -u > "$work/paths"
+	extract "$base" base
+	extract HEAD ours
+	extract "$theirs" theirs
+	# An old Git cannot do this. Then only what the driver merged is known.
+	if tree=$(merge_tree ${git_base:+--merge-base="$git_base"} HEAD "$theirs"); then
+		extract "$tree" git
+	fi
+	option root "$top"
+	option favor "$favor"
+	option style "$(git config merge.conflictStyle)"
+	option base-label "$(git rev-parse --short "$base")"
+	option ours-label HEAD
+	option theirs-label "$(git log -1 --format='%h (%s)' "$theirs")"
+	if ! run_image resolve || [ ! -f "$work/actions" ]; then
+		die 'nothing is changed'
+	fi
+	apply_actions
+	git -c core.quotePath=false diff --name-only --diff-filter=U > "$work/left"
+	if [ -s "$work/left" ]; then
+		say 'conflicts are left in:'
+		sed 's/^/	/' "$work/left" >&2
+		exit 1
+	fi
+	say 'no conflict is left'
+}
+
+# --- Installation -----------------------------------------------------------
+
+install() {
+	vm=
+	image=
+	while [ $# -gt 0 ]; do
+		case $1 in
+			--vm) vm=${2:-} ;;
+			--image) image=${2:-} ;;
+			*) die "install does not know $1" ;;
+		esac
+		shift
+		[ $# -eq 0 ] || shift
+	done
+	vm=$(command -v "$vm") || die 'install needs --vm, with the program that runs an image'
+	[ -f "$image" ] || die 'install needs --image, with a Pharo image'
+	mkdir -p "$home/local"
+	vm=$(absolute "$vm")
+	new=$home/local/tonel-merge
+	rm -f "$settings"
+	cp "$image" "$new.image"
+	cp "${image%.image}.changes" "$new.changes"
+	cp "$(dirname "$image")"/*.sources "$home/local/" 2> /dev/null
+	source=$(printf '%s' "$home/src" | sed "s/'/''/g")
+	"$vm" --headless "$new.image" --no-default-preferences eval --save \
+		"Metacello new baseline: 'TonelMerge'; repository: 'tonel://$source'; load: 'Git'" \
+		< /dev/null > "$home/local/install.log" 2>&1 ||
+		die "the project did not load: see $home/local/install.log"
+	printf 'vm=%s\nimage=%s\n' "$vm" "$new.image" > "$settings"
+	check
+	cat <<-END
+		Tell Git about it, for all your repositories:
+
+		    git config --global merge.tonel.name 'Merge Pharo code by methods'
+		    git config --global merge.tonel.driver "'$home/bin/tonel-merge' driver %O %A %B %L %P %S %X %Y"
+
+		and in each repository, in .gitattributes:
+
+		    *.st merge=tonel
+	END
+}
+
+# Merge a small class, to see that the image works.
+check() {
+	make_work_directory || die 'cannot make a temporary directory'
+	class="Class { #name : #Foo }
+
+Foo >> a [ ^ %s ]
+
+Foo >> b [ ^ %s ]
+"
+	# shellcheck disable=SC2059
+	{
+		printf "$class" 1 1 > "$work/O"
+		printf "$class" 2 1 > "$work/A"
+		printf "$class" 1 2 > "$work/B"
+		printf "$class" 2 2 > "$work/expected"
+	}
+	option path Foo.class.st
+	option base O
+	option ours A
+	option theirs B
+	run_image driver || die 'the image does not work'
+	cmp -s "$work/result" "$work/expected" || die 'the image gives a wrong merge'
+	say 'the image works'
+}
+
+command=${1:-}
+[ $# -eq 0 ] || shift
+case $command in
+	driver) driver "$@" ;;
+	resolve) resolve "$@" ;;
+	install) install "$@" ;;
+	check) check ;;
+	*)
+		sed -n '2,/^set/s/^# \{0,1\}//p' "$script"
+		exit 2
+		;;
+esac

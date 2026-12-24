@@ -1,0 +1,66 @@
+name: Checks
+
+# What is checked on one version of Pharo. ci.yml and optional.yml call it, so
+# that the steps are written once.
+on:
+  workflow_call:
+    inputs:
+      pharo:
+        description: The version, as get.pharo.org writes it, such as 130.
+        type: string
+        required: true
+      smalltalk:
+        description: The same version, as smalltalkCI names it.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # The history whose merges are done again, and how many of them.
+  HISTORY: https://github.com/pharo-spec/NewTools
+  HISTORY_REVISION: dea270401bf7fdc06bd167afb1355df868d162db
+  HISTORY_MERGES: 200
+
+jobs:
+  tests:
+    name: Tests and real merges
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hpi-swa/setup-smalltalkCI@c0a3a3b942ac515b6c3846ca2f65802d353757ef # 1.6.3
+        with:
+          smalltalk-image: ${{ inputs.smalltalk }}
+      - name: Do merges of a real history again with Git
+        run: |
+          clone=$RUNNER_TEMP/history
+          records=$RUNNER_TEMP/records
+          git init -q "$clone"
+          git -C "$clone" fetch -q "$HISTORY" "$HISTORY_REVISION"
+          scripts/record-merges.sh "$clone" "$HISTORY_REVISION" "$records/files" "$HISTORY_MERGES"
+          scripts/record-trees.sh "$clone" "$HISTORY_REVISION" "$records/trees" "$HISTORY_MERGES"
+          echo "TONEL_MERGE_RECORDS=$records" >> "$GITHUB_ENV"
+      - run: smalltalkci -s ${{ inputs.smalltalk }}
+        shell: bash
+        timeout-minutes: 15
+
+  git:
+    name: The tool in Git
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download Pharo
+        run: |
+          mkdir "$RUNNER_TEMP/pharo"
+          cd "$RUNNER_TEMP/pharo"
+          curl -fsSL --retry 3 "https://get.pharo.org/64/${{ inputs.pharo }}+vm" | bash
+      - name: Install the tool
+        run: bin/tonel-merge install --vm "$RUNNER_TEMP/pharo/pharo" --image "$RUNNER_TEMP/pharo/Pharo.image"
+      - name: Show what the installation said
+        if: failure()
+        run: cat local/install.log
+      - name: Merge, rebase, cherry-pick and revert
+        run: scripts/check-git.sh

@@ -1,0 +1,27 @@
+name: Optional CI
+
+# The checks no merge waits for: Pharo 15, the development version, which can
+# break from upstream. They run on the same changes as CI and show on the pull
+# request, but the gate of CI does not count them.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
+  pharo:
+    name: Pharo 15
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/checks.yml
+    with:
+      pharo: '150'
+      smalltalk: Pharo64-15

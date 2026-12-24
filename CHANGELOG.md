@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+
+- A merge driver for Git: `git merge`, `git rebase`, `git cherry-pick` and
+  `git revert` merge Tonel files by methods.
+- `tonel-merge resolve` merges all the Tonel files of a merge together, and
+  follows a class or a method that went to another file.
+- `tonel-merge install` prepares a Pharo image, and says how to configure Git.
+- `MrgTonelMerge` and `MrgPackageMerge` do the same merges from Pharo.
+- A pane of the inspector shows the conflicts of a merge, and lets you choose.
+- `MrgTextMerge`, `MrgLineDiff` and `MrgPatch` merge, compare and patch text,
+  with the results of Git.
+- Pharo 13, 14 and 15 are supported.
