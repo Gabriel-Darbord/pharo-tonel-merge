@@ -63,7 +63,8 @@ run_image() {
 		say "there is no image $image"
 		return 202
 	fi
-	"$vm" --headless "$image" --no-default-preferences tonelMerge "$1" "$work" "$limit" \
+	"$vm" --headless "$image" --no-default-preferences \
+		perform MrgCommandLine run:in:seconds: "$1" "$work" "$limit" \
 		< /dev/null > "$work/messages" 2> "$work/errors" &
 	running=$!
 	# The image has its own time limit. This one is for an image that does not start.

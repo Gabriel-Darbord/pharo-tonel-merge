@@ -46,7 +46,7 @@ MrgMethodCode >> argumentNames [
 { #category : 'accessing' }
 MrgMethodCode >> boundNames [
 
-	^ self namesOfVariablesThat: [ :node | (node whoDefines: node name) isNotNil ]
+	^ self namesOfVariablesThat: [ :node | self is: node name boundAt: node ]
 ]
 
 { #category : 'private' }
@@ -69,7 +69,7 @@ MrgMethodCode >> definitionsIn: aNode [
 { #category : 'accessing' }
 MrgMethodCode >> freeNames [
 
-	^ freeNames ifNil: [ freeNames := self namesOfVariablesThat: [ :node | (node whoDefines: node name) isNil ] ]
+	^ freeNames ifNil: [ freeNames := self namesOfVariablesThat: [ :node | (self is: node name boundAt: node) not ] ]
 ]
 
 { #category : 'accessing' }
@@ -87,14 +87,24 @@ MrgMethodCode >> hidingNames [
 ]
 
 { #category : 'testing' }
+MrgMethodCode >> is: aName boundAt: aNode [
+	"Answer whether the node, or a node around it, defines the name."
+
+	| node |
+	node := aNode.
+	[ node isNil ] whileFalse: [
+			((self definitionsIn: node) anySatisfy: [ :each | each name = aName ]) ifTrue: [ ^ true ].
+			node := node parent ].
+	^ false
+]
+
+{ #category : 'testing' }
 MrgMethodCode >> isBoundAround: aNode [
 	"Answer whether the place that defines the name does so twice, or is inside of another one that does."
 
-	| place outer |
+	| place |
 	place := aNode parent.
-	outer := place parent.
-	^ ((self definitionsIn: place) count: [ :each | each name = aNode name ]) > 1 or: [
-		  outer isNotNil and: [ (outer whoDefines: aNode name) isNotNil ] ]
+	^ ((self definitionsIn: place) count: [ :each | each name = aNode name ]) > 1 or: [ self is: aNode name boundAt: place parent ]
 ]
 
 { #category : 'testing' }

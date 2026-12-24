@@ -118,7 +118,9 @@ MrgGitCommand >> setDirectory: aFileReference [
 
 { #category : 'private' }
 MrgGitCommand >> write: aString in: aFileReference [
+	"Writing over a file would leave the end of a longer one."
 
 	aFileReference parent ensureCreateDirectory.
+	aFileReference ensureDelete.
 	aFileReference binaryWriteStreamDo: [ :stream | stream nextPutAll: aString asByteArray ]
 ]

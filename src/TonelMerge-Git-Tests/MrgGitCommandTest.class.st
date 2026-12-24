@@ -49,6 +49,7 @@ MrgGitCommandTest >> put: aText at: aPath [
 	| file |
 	file := directory resolve: aPath.
 	file parent ensureCreateDirectory.
+	file ensureDelete.
 	file binaryWriteStreamDo: [ :stream | stream nextPutAll: aText utf8Encoded ]
 ]
 

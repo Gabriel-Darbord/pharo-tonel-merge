@@ -283,6 +283,7 @@ MrgGitReference >> variants [
 MrgGitReference >> write: aString to: aFileReference [
 
 	aFileReference parent ensureCreateDirectory.
+	aFileReference ensureDelete.
 	aFileReference binaryWriteStreamDo: [ :stream | stream nextPutAll: aString asByteArray ]
 ]
 
