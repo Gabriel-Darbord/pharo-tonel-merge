@@ -74,6 +74,21 @@ MrgHistoryRecord >> expected [
 		  ifFalse: [ people ]
 ]
 
+{ #category : 'reporting' }
+MrgHistoryRecord >> faults [
+	"What is wrong in my result, whatever people committed. A conflict is no fault, but where Git has none."
+
+	| faults check |
+	faults := OrderedCollection new.
+	(gitConflicts = 0 and: [ self ownVerdict ~= #same ]) ifTrue: [ faults add: 'not as Git' ].
+	(self merge isNil or: [ merge hasConflicts ]) ifTrue: [ ^ faults ].
+	check := MrgMergeCheck on: merge.
+	^ faults
+		  addAll: check faults;
+		  addAll: check methodsThatDoNotCompile;
+		  yourself
+]
+
 { #category : 'accessing' }
 MrgHistoryRecord >> git [
 

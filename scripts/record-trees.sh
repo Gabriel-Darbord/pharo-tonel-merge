@@ -2,8 +2,9 @@
 # Keep the Tonel files of the merges of a repository's history, with all the
 # files that a side changed, so that the merge of packages can be tried on them.
 #
-#   record-trees.sh <clone> <revision> <output directory>
+#   record-trees.sh <clone> <revision> <output directory> [<number of merges>]
 #
+# With a number, only that many merges are tried, spread over the history.
 # The clone is only read, but for objects Git writes into it. A merge is kept
 # when both sides changed a Tonel file and there is one common ancestor. For
 # the merge M, the output directory gets the changed files, by their path, in:
@@ -17,6 +18,7 @@ set -eu
 clone=$1
 revision=$2
 output=$3
+limit=${4-0}
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 GIT_INDEX_FILE=$output/index
@@ -36,6 +38,13 @@ extract() {
 }
 
 git -C "$clone" -c core.quotePath=false rev-list --merges --parents "$revision" > "$output/merges"
+if [ "$limit" -gt 0 ]; then
+	total=$(wc -l < "$output/merges")
+	awk -v total="$total" -v limit="$limit" \
+		'int(NR * limit / total) != int((NR - 1) * limit / total)' \
+		"$output/merges" > "$output/merges.some"
+	mv "$output/merges.some" "$output/merges"
+fi
 several=0
 while read -r merge first second rest; do
 	[ -z "$rest" ] || continue

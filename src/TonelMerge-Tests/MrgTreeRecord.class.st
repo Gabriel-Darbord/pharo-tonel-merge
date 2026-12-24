@@ -50,6 +50,14 @@ MrgTreeRecord >> differencesWithPeople [
 	^ self pathsNotIn: self people
 ]
 
+{ #category : 'reporting' }
+MrgTreeRecord >> faults [
+	"What is not the same where Git has no conflict: my conflicts, and the paths of the other files."
+
+	self isCleanForGit ifFalse: [ ^ #(  ) ].
+	^ (self merge conflicts collect: [ :conflict | conflict label ] as: Array) , self differencesWithGit
+]
+
 { #category : 'accessing' }
 MrgTreeRecord >> git [
 

@@ -75,6 +75,21 @@ MrgMergeCheck >> canMergeInside: aKey [
 	^ (aKey isArray and: [ aKey size = 3 ]) or: [ #( comment traits classTraits ) includes: aKey ]
 ]
 
+{ #category : 'testing' }
+MrgMergeCheck >> compiles: aString [
+	"The class of the method is not in the image: a name that is not known is no error."
+
+	^ [
+		  OpalCompiler new
+			  permitUndeclared: true;
+			  class: UndefinedObject;
+			  source: aString;
+			  compile.
+		  true ]
+		  on: Error
+		  do: [ false ]
+]
+
 { #category : 'private' }
 MrgMergeCheck >> factsOf: aFile [
 
@@ -109,6 +124,15 @@ MrgMergeCheck >> faults [
 ]
 
 { #category : 'testing' }
+MrgMergeCheck >> isInAVersion: aKey [
+
+	^ {
+		  base.
+		  ours.
+		  theirs } anySatisfy: [ :facts | (facts at: aKey ifAbsent: [ nil ]) = (result at: aKey) ]
+]
+
+{ #category : 'testing' }
 MrgMergeCheck >> isKey: aKey of: aPiece [
 
 	aPiece isMethod ifTrue: [
@@ -135,6 +159,24 @@ MrgMergeCheck >> isRight: aKey [
 		          theirs: (theirs at: aKey ifAbsent: [ nil ]).
 	found := result at: aKey ifAbsent: [ nil ].
 	^ triple outcome ~= #conflict and: [ triple chosen = found ]
+]
+
+{ #category : 'testing' }
+MrgMergeCheck >> isSource: aKey [
+
+	^ aKey isArray and: [ aKey size = 3 and: [ aKey third = #source ] ]
+]
+
+{ #category : 'running' }
+MrgMergeCheck >> methodsThatDoNotCompile [
+	"A method that is as in a version is not my work: it is left out."
+
+	| known |
+	known := Undeclared keys asSet.
+	^ [
+		  result keys select: [ :key |
+			  (self isSource: key) and: [ (self isInAVersion: key) not and: [ (self compiles: (result at: key)) not ] ] ] ] ensure: [
+		  Undeclared keys reject: [ :name | known includes: name ] thenDo: [ :name | Undeclared removeKey: name ifAbsent: [ nil ] ] ]
 ]
 
 { #category : 'initialization' }
